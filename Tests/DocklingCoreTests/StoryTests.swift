@@ -1,0 +1,100 @@
+import AppKit
+import Testing
+@testable import DocklingCore
+
+/// Film strips of real behaviour, to judge the movement by eye.
+@Suite struct StoryTests {
+    private func film(_ name: String, _ start: Runner, seconds: Double, frames: Int, coat: Coat = .peach, fps: Double = 60,
+                      follow: Bool = true, _ each: @escaping (inout Runner, Double) -> Void = { _, _ in }) throws {
+        var r = start
+        var shots: [(Pet, CGPoint)] = []
+        let every = max(1, Int(seconds * fps) / frames)
+        var tick = 0
+        r.run(seconds, fps: fps) { r, t in
+            each(&r, t)
+            if tick % every == 0, shots.count < frames {
+                shots.append((r.pet, CGPoint(x: follow ? r.pet.position.x : start.pet.position.x, y: start.pet.position.y)))
+            }
+            tick += 1
+        }
+        let image = Sheet.image(columns: 8, cell: CGSize(width: 140, height: 160), count: shots.count, scale: 1.4) { i, ctx in
+            shots[i].0.draw(coat: coat, charm: Charm.allCases[name.count % 4], origin: shots[i].1, in: ctx)
+            shots[i].0.drawTreat(origin: shots[i].1, in: ctx)
+        }
+        try Sheet.save(image, name)
+        #expect(shots.count == frames)
+    }
+
+    private func settled(_ species: Species, seed: UInt64 = 3) -> Runner {
+        var r = Runner(seed: seed)
+        r.pet.species = species
+        r.senses.roams = false
+        r.run(1)
+        return r
+    }
+
+    @Test func landing() throws {
+        var r = Runner(at: CGPoint(x: 700, y: 80))
+        r.pet.grab(at: CGPoint(x: 700, y: 170))
+        r.senses.cursor = CGPoint(x: 700, y: 420)
+        r.run(0.6)
+        r.pet.release()
+        r.run(0.42)
+        var fixed = r
+        fixed.pet.species = .cat
+        let start = fixed
+        // Anchor on the Dock, not on the pet.
+        var shots: [Pet] = []
+        r = start
+        r.run(0.8) { r, _ in shots.append(r.pet) }
+        let image = Sheet.image(columns: 8, cell: CGSize(width: 140, height: 160), count: 24, scale: 1.4) { i, ctx in
+            shots[i * 2].draw(coat: .peach, origin: CGPoint(x: shots[i * 2].position.x, y: 80), in: ctx)
+        }
+        try Sheet.save(image, "landing")
+    }
+
+    @Test func petting() throws {
+        try film("petting", settled(.bunny), seconds: 3, frames: 16, coat: .milk) { r, t in
+            r.senses.cursor = t < 2.4 ? CGPoint(x: 700 + sin(t * 12) * 25, y: 115) : CGPoint(x: 100, y: 500)
+        }
+    }
+
+    @Test func treats() throws {
+        var r = settled(.bear, seed: 5)
+        r.pet.giveTreat(in: r.senses.world)
+        try film("treat", r, seconds: 5.5, frames: 32, coat: .cocoa)
+    }
+
+    @Test func typing() throws {
+        try film("typing", settled(.duck), seconds: 2, frames: 16, coat: .honey) { r, t in
+            if Int(t * 60) % 8 == 0 { r.senses.newKeys = 1 }
+        }
+    }
+
+    @Test func sleeping() throws {
+        var r = settled(.cat)
+        r.senses.idle = 200
+        r.run(3)
+        try film("sleeping", r, seconds: 8, frames: 16) { r, t in if t > 4 { r.senses.idle = 0 } }
+    }
+
+    @Test func dragging() throws {
+        var r = settled(.bunny)
+        r.pet.grab(at: CGPoint(x: 700, y: 115))
+        try film("dragging", r, seconds: 1.6, frames: 16, coat: .berry) { r, t in
+            r.senses.cursor = CGPoint(x: 700 + sin(t * 9) * 120, y: 135)
+        }
+    }
+
+    @Test func snacksAndBubble() throws {
+        let image = Sheet.image(columns: 5, cell: CGSize(width: 220, height: 110), count: 5, scale: 1.6) { i, ctx in
+            if i < 4 {
+                ctx.scaleBy(x: 2, y: 2)
+                ExtrasArt.drawTreat(Treat(position: .zero), for: Species.allCases[i], in: ctx)
+            } else {
+                ExtrasArt.drawBubble("Hi, I'm Mochi!\nPet me or pick me up.", pop: 1, in: ctx)
+            }
+        }
+        try Sheet.save(image, "snacks")
+    }
+}
