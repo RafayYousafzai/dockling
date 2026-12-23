@@ -86,6 +86,27 @@ import Testing
         }
     }
 
+    @Test func friends() throws {
+        var a = Pet(at: CGPoint(x: 655, y: 80), seed: 1), b = Pet(at: CGPoint(x: 745, y: 80), seed: 2)
+        a.species = .cat
+        b.species = .duck
+        var shots: [(Pet, Pet)] = []
+        for i in 0..<360 {
+            var s = Senses(cursor: CGPoint(x: 700, y: 850), world: testWorld())
+            s.roams = false
+            s.friends = [b.asFriend]
+            a.step(1.0 / 60, s)
+            s.friends = [a.asFriend]
+            b.step(1.0 / 60, s)
+            if i >= 168, i % 12 == 0 { shots.append((a, b)) }
+        }
+        let image = Sheet.image(columns: 4, cell: CGSize(width: 230, height: 140), count: 16, scale: 1.6) { i, ctx in
+            shots[i].0.draw(coat: .peach, charm: .flower, origin: CGPoint(x: 700, y: 80), in: ctx)
+            shots[i].1.draw(coat: .berry, charm: .bow, origin: CGPoint(x: 700, y: 80), in: ctx)
+        }
+        try Sheet.save(image, "friends")
+    }
+
     @Test func snacksAndBubble() throws {
         let image = Sheet.image(columns: 5, cell: CGSize(width: 220, height: 110), count: 5, scale: 1.6) { i, ctx in
             if i < 4 {

@@ -120,7 +120,7 @@ enum PetArt {
     private static func drawFeet(_ pose: Pose, _ species: Species, _ c: Palette, in ctx: CGContext) {
         for (side, offset) in [(-1.0, pose.leftFoot), (1.0, pose.rightFoot)] as [(CGFloat, CGPoint)] {
             let foot = oval(side * 11.5 + offset.x, 3.6 + offset.y, 8.6, 5)
-            paint(CGPath(ellipseIn: foot, transform: nil), species == .duck ? beak : c.base, species == .duck ? beakLine : c.line, in: ctx)
+            paint(CGPath(ellipseIn: foot, transform: nil), species == .duck ? beak : (species == .cat ? c.belly : c.base), species == .duck ? beakLine : c.line, in: ctx)
         }
     }
 
@@ -156,10 +156,17 @@ enum PetArt {
         switch species {
         case .cat:
             let sway = pose.tail
-            limb(
-                from: CGPoint(x: side * 14, y: 8), bend: CGPoint(x: side * (40 + sway * 4), y: 5),
-                to: CGPoint(x: side * (36 + sway * 12), y: 31 - abs(sway) * 3), width: 7.6, fill: c.base, line: c.line, in: ctx
-            )
+            let from = CGPoint(x: side * 14, y: 8), bend = CGPoint(x: side * (41 + sway * 4), y: 4)
+            let to = CGPoint(x: side * (37 + sway * 12), y: 34 - abs(sway) * 3)
+            limb(from: from, bend: bend, to: to, width: 8.6, fill: c.base, line: c.line, in: ctx)
+            // A pale tip: the last part of the same curve
+            func mix(_ a: CGPoint, _ b: CGPoint, _ t: CGFloat) -> CGPoint { CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t) }
+            let last = mix(bend, to, 0.72), start = mix(mix(from, bend, 0.72), last, 0.72)
+            ctx.setStrokeColor(c.belly)
+            ctx.setLineWidth(8.6)
+            ctx.move(to: start)
+            ctx.addQuadCurve(to: to, control: last)
+            ctx.strokePath()
         case .bunny, .bear:
             let r: CGFloat = species == .bunny ? 8 : 5.5
             paint(CGPath(ellipseIn: oval(side * (21 + pose.tail * 1.6), 11, r, r), transform: nil), species == .bunny ? c.belly : c.base, c.line, in: ctx)
@@ -217,9 +224,9 @@ enum PetArt {
                 ctx.saveGState()
                 ctx.translateBy(x: side * 22 + shift, y: 64)
                 ctx.rotate(by: pose.earSwing * 0.5 - side * (0.16 - pose.earLift * 0.25))
-                paint(roundedTriangle(CGPoint(x: -14, y: -4), CGPoint(x: side * 4, y: 26), CGPoint(x: 14, y: -4), radius: 6), c.base, c.line, in: ctx)
+                paint(roundedTriangle(CGPoint(x: -15, y: -5), CGPoint(x: side * 5, y: 30), CGPoint(x: 15, y: -5), radius: 6), c.base, c.line, in: ctx)
                 if front {
-                    ctx.addPath(roundedTriangle(CGPoint(x: -8, y: 1), CGPoint(x: side * 3.4, y: 19.5), CGPoint(x: 9, y: 1), radius: 4))
+                    ctx.addPath(roundedTriangle(CGPoint(x: -9, y: 1), CGPoint(x: side * 4.2, y: 23), CGPoint(x: 10, y: 1), radius: 4))
                     ctx.setFillColor(c.inner)
                     ctx.fillPath()
                 }
@@ -270,6 +277,18 @@ enum PetArt {
             ctx.fillEllipse(in: oval(x, center.y - 6.5, 7.6, 5))
             ctx.setFillColor(CGColor.hex(0xFF7A95, 0.42 * pose.blush))
             ctx.fillEllipse(in: oval(x, center.y - 6.5, 5.4, 3.3))
+        }
+        if species == .cat {
+            // Short, fine whiskers; the side turned away hides its own
+            ctx.setStrokeColor(c.line.copy(alpha: 0.75)!)
+            ctx.setLineWidth(1.3)
+            for side in [-1.0, 1.0] as [CGFloat] where pose.turn * side < 0.45 {
+                for (y, slope) in [(-4.2, 1.4), (-8.6, -1.0)] as [(CGFloat, CGFloat)] {
+                    ctx.move(to: CGPoint(x: center.x + side * 30, y: center.y + y))
+                    ctx.addLine(to: CGPoint(x: center.x + side * 41, y: center.y + y + slope))
+                }
+            }
+            ctx.strokePath()
         }
         for side in [-1.0, 1.0] as [CGFloat] {
             drawEye(pose, at: CGPoint(x: center.x + side * 17 * near, y: center.y + 3.5), side: side, in: ctx)

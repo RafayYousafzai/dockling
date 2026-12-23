@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import Testing
 @testable import DocklingCore
 
@@ -214,6 +215,113 @@ struct Runner {
         r.run(30, fps: 4)
         #expect(r.pet.position.y == 80)
         #expect(abs(r.pet.pose.stretch) < 0.5)
+    }
+}
+
+/// Two pets living together.
+@Suite struct FriendTests {
+    private struct Pair {
+        var a: Pet, b: Pet
+        var senses = Senses(cursor: CGPoint(x: 700, y: 850), world: testWorld())
+        var hellos = 0
+
+        init(_ x: CGFloat, _ y: CGFloat, seed: UInt64) {
+            a = Pet(at: CGPoint(x: x, y: 80), seed: seed)
+            b = Pet(at: CGPoint(x: y, y: 80), seed: seed + 100)
+            b.rank = 1
+        }
+
+        mutating func run(_ seconds: Double, _ each: (inout Pair) -> Void = { _ in }) {
+            for _ in 0..<Int(seconds * 30) {
+                var sa = senses, sb = senses
+                sa.friends = [b.asFriend]
+                sb.friends = [a.asFriend]
+                let before = a.asFriend.isGreeting && b.asFriend.isGreeting
+                a.step(1.0 / 30, sa)
+                b.step(1.0 / 30, sb)
+                if !before, a.asFriend.isGreeting, b.asFriend.isGreeting { hellos += 1 }
+                each(&self)
+            }
+        }
+        var gap: CGFloat { abs(a.position.x - b.position.x) }
+    }
+
+    @Test(arguments: [UInt64(1), 2, 3, 4]) func theyGreetEachOtherButNotAllTheTime(seed: UInt64) {
+        var p = Pair(660, 750, seed: seed)
+        p.senses.roams = false
+        p.run(20)
+        #expect(p.hellos == 1, "Both wave at the same time, once")
+        p.run(280)
+        #expect(p.hellos >= 2 && p.hellos <= 8)
+    }
+
+    @Test(arguments: [UInt64(1), 2, 3, 4]) func theyDoNotStandInsideEachOther(seed: UInt64) {
+        var p = Pair(700, 700, seed: seed)
+        p.run(6)
+        #expect(p.gap > 50)
+        // In the corner of the Dock too.
+        var corner = Pair(216, 216, seed: seed)
+        corner.run(8)
+        #expect(corner.gap > 50)
+        #expect(corner.a.position.y == 80 || corner.a.activity == .air || corner.a.ground != nil)
+    }
+
+    @Test(arguments: [UInt64(1), 2, 3]) func theyNapSideBySide(seed: UInt64) {
+        var p = Pair(300, 1000, seed: seed)
+        p.run(2)
+        for tick in 0..<60 { p.senses.idle = 151 + Double(tick); p.run(1) }
+        #expect(p.a.isAsleep && p.b.isAsleep)
+        #expect(p.gap > 45 && p.gap < 100)
+    }
+
+    @Test(arguments: [UInt64(1), 2, 3, 4]) func theyLiveTogetherForTwentyMinutes(seed: UInt64) {
+        var p = Pair(400, 900, seed: seed)
+        p.senses.world = testWorld(window: CGRect(x: 300, y: 200, width: 700, height: 350))
+        var overlapping = 0
+        p.run(1200) { p in
+            if p.a.ground?.id == p.b.ground?.id, p.gap < 35 { overlapping += 1 }
+            #expect(p.a.position.x >= 0 && p.a.position.x <= 1440 && p.b.position.x >= 0 && p.b.position.x <= 1440)
+        }
+        #expect(p.hellos >= 3)
+        #expect(Double(overlapping) / (1200 * 30) < 0.10)
+    }
+}
+
+@MainActor @Suite struct SettingsTests {
+    private func empty() -> UserDefaults {
+        let name = "dockling-tests-\(UUID().uuidString)"
+        let d = UserDefaults(suiteName: name)!
+        d.removePersistentDomain(forName: name)
+        return d
+    }
+
+    @Test func remembersEveryPet() {
+        let defaults = empty()
+        let first = PetSettings(defaults: defaults)
+        #expect(first.pets.count == 1)
+        first.addPet()
+        first.selected.name = "Luna"
+        first.selected.coat = .smoke
+        first.pets[0].species = .duck
+        let second = PetSettings(defaults: defaults)
+        #expect(second.pets.map(\.saved) == first.pets.map(\.saved))
+        #expect(second.pets[1].name == "Luna")
+    }
+
+    @Test func keepsBetweenOneAndThreePets() {
+        let s = PetSettings(defaults: empty())
+        for _ in 0..<5 { s.addPet() }
+        #expect(s.pets.count == 3)
+        #expect(Set(s.pets.map(\.species)).count == 3)
+        for _ in 0..<5 { s.remove(s.selected) }
+        #expect(s.pets.count == 1)
+        #expect(s.selected.id == s.pets[0].id)
+    }
+
+    @Test func brokenSettingsStillGiveAPet() {
+        let d = empty()
+        d.set("not json", forKey: "pets")
+        #expect(PetSettings(defaults: d).pets.count == 1)
     }
 }
 

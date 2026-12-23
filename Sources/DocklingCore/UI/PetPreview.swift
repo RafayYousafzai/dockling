@@ -3,11 +3,11 @@ import SwiftUI
 
 /// A small stage with a live pet, so every choice shows at once. It can be stroked and poked too.
 struct PetPreview: NSViewRepresentable {
-    @ObservedObject var settings: PetSettings
+    @ObservedObject var profile: PetProfile
 
     func makeNSView(context: Context) -> StageView { StageView() }
     func updateNSView(_ view: StageView, context: Context) {
-        view.show(settings.species, settings.coat, settings.charm)
+        view.show(profile.species, profile.coat, profile.charm)
     }
 }
 
@@ -85,8 +85,9 @@ struct PetFace: View {
     var body: some View {
         Canvas { context, size in
             context.withCGContext { ctx in
-                ctx.translateBy(x: size.width / 2, y: size.height - 5)
-                ctx.scaleBy(x: 0.42, y: -0.42)
+                ctx.translateBy(x: size.width / 2, y: size.height * 0.92)
+                let s = size.height / 143
+                ctx.scaleBy(x: s, y: -s)
                 PetArt.draw(Pose(), species: species, coat: coat, charm: charm, in: ctx)
             }
         }

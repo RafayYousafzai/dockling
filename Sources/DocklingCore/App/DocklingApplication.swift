@@ -1,17 +1,17 @@
 import AppKit
+import Combine
 
-/// Ties together the pet, its menu bar icon and the settings card.
+/// Ties together the pets, the menu bar icon and the settings card.
 @MainActor
 public final class DocklingApplication: NSObject, NSMenuDelegate {
     private let settings = PetSettings()
-    private let desktop: DesktopPet
+    private var desktop: [DesktopPet] = []
+    private var petsChanged: AnyCancellable?
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private var glass: GlassWindow<SettingsView>?
 
     public override init() {
-        desktop = DesktopPet(settings: settings)
         super.init()
-        desktop.onMenu = { [unowned self] event, view in NSMenu.popUpContextMenu(makeMenu(), with: event, for: view) }
         NSApp.mainMenu = makeMainMenu()
     }
 
@@ -22,7 +22,30 @@ public final class DocklingApplication: NSObject, NSMenuDelegate {
         button?.target = self
         button?.action = #selector(statusClicked)
         button?.sendAction(on: [.leftMouseDown, .rightMouseDown])
-        desktop.start()
+        update(settings.pets)
+        petsChanged = settings.$pets.dropFirst().sink { [unowned self] in update($0) }
+    }
+
+    /// Makes the pets on the desktop match the list in the settings.
+    private func update(_ profiles: [PetProfile]) {
+        let isLaunch = desktop.isEmpty
+        for gone in desktop where !profiles.contains(where: { $0.id == gone.profile.id }) { gone.leave() }
+        desktop = profiles.enumerated().map { index, profile in
+            if let present = desktop.first(where: { $0.profile.id == profile.id }) { present.slot = index; return present }
+            let new = DesktopPet(settings: settings, profile: profile)
+            new.slot = index
+            new.onMenu = { [unowned self, unowned new] event, view in
+                NSMenu.popUpContextMenu(makeMenu(for: new), with: event, for: view)
+            }
+            new.friends = { [unowned self, unowned new] in desktop.filter { $0 !== new }.compactMap(\.asFriend) }
+            return new
+        }
+        if isLaunch {
+            for pet in desktop { pet.start() }
+        } else if let new = desktop.last, new.asFriend == nil, !settings.isHidden {
+            new.comeHere()
+            new.introduce()
+        }
     }
 
     // MARK: - Menu
@@ -33,17 +56,22 @@ public final class DocklingApplication: NSObject, NSMenuDelegate {
         statusItem.menu = nil
     }
 
-    private func makeMenu() -> NSMenu {
+    private var menuPet: DesktopPet?
+
+    /// The menu of one pet, or of all of them in the menu bar.
+    private func makeMenu(for pet: DesktopPet? = nil) -> NSMenu {
+        menuPet = pet
         let menu = NSMenu()
         func add(_ title: String, _ symbol: String, _ action: Selector) {
             let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
             item.target = self
             item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
         }
-        let name = settings.displayName
-        add("Give \(name) a Treat", "heart", #selector(giveTreat))
+        let one = pet ?? (desktop.count == 1 ? desktop[0] : nil)
+        let everyone = desktop.count == 1 ? desktop[0].profile.displayName : "Pets"
+        add(one.map { "Give \($0.profile.displayName) a Treat" } ?? "Give Everyone a Treat", "heart", #selector(giveTreat))
         add("Come Here", "arrow.down.to.line", #selector(comeHere))
-        add(settings.isHidden ? "Show \(name)" : "Hide \(name)", settings.isHidden ? "eye" : "eye.slash", #selector(toggleHidden))
+        add(settings.isHidden ? "Show \(everyone)" : "Hide \(everyone)", settings.isHidden ? "eye" : "eye.slash", #selector(toggleHidden))
         menu.addItem(.separator())
         add("Settings…", "gearshape", #selector(showSettings))
         menu.addItem(.separator())
@@ -52,8 +80,8 @@ public final class DocklingApplication: NSObject, NSMenuDelegate {
         return menu
     }
 
-    @objc private func giveTreat() { desktop.giveTreat() }
-    @objc private func comeHere() { desktop.comeHere() }
+    @objc private func giveTreat() { for pet in menuPet.map({ [$0] }) ?? desktop { pet.giveTreat() } }
+    @objc private func comeHere() { for pet in menuPet.map({ [$0] }) ?? desktop { pet.comeHere() } }
     @objc private func toggleHidden() { settings.isHidden.toggle() }
 
     /// A cat's head, drawn as a template so it follows the menu bar's colour.
@@ -81,6 +109,8 @@ public final class DocklingApplication: NSObject, NSMenuDelegate {
     // MARK: - Settings
 
     @objc public func showSettings() {
+        if let menuPet { settings.selected = menuPet.profile }
+        menuPet = nil
         let glass = self.glass ?? makeWindow()
         self.glass = glass
         if !glass.panel.isVisible {
@@ -101,8 +131,8 @@ public final class DocklingApplication: NSObject, NSMenuDelegate {
     private func makeWindow() -> GlassWindow<SettingsView> {
         let glass = GlassWindow(rootView: SettingsView(
             settings: settings,
-            onTreat: { [weak self] in self?.desktop.giveTreat() },
-            onCall: { [weak self] in self?.desktop.comeHere() },
+            onTreat: { [weak self] in self?.desktop.forEach { $0.giveTreat() } },
+            onCall: { [weak self] in self?.desktop.forEach { $0.comeHere() } },
             onClose: { [weak self] in self?.closeSettings() },
             onQuit: { NSApp.terminate(nil) }
         ))

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The whole settings card: the pet, its look and a few switches.
+/// The whole settings card: the pets, their looks and a few switches.
 struct SettingsView: View {
     @ObservedObject var settings: PetSettings
     var onTreat: () -> Void
@@ -11,10 +11,8 @@ struct SettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             header
-            preview
-            animals
-            coats
-            charms
+            ProfileEditor(profile: settings.selected, settings: settings)
+                .id(settings.selected.id)
             buttons
             toggles
             footer
@@ -28,6 +26,14 @@ struct SettingsView: View {
         HStack {
             Text("Dockling").font(DK.title())
             Spacer()
+            ForEach(settings.pets) { PetChip(profile: $0, settings: settings) }
+            if settings.pets.count < PetSettings.mostPets {
+                Button { settings.addPet() } label: { Image(systemName: "plus") }
+                    .buttonStyle(GlassIconButtonStyle(size: 28))
+                    .help("Add a friend")
+                    .accessibilityLabel("Add a friend")
+            }
+            Spacer().frame(width: 10)
             Button(action: onClose) { Image(systemName: "xmark") }
                 .buttonStyle(GlassIconButtonStyle())
                 .help("Close")
@@ -35,18 +41,103 @@ struct SettingsView: View {
         }
     }
 
+    private var buttons: some View {
+        HStack(spacing: 8) {
+            Button(settings.pets.count > 1 ? "Give Treats" : "Give a Treat", action: onTreat).buttonStyle(GlassPillButtonStyle(prominent: true))
+            Button("Come Here", action: onCall).buttonStyle(GlassPillButtonStyle())
+        }
+    }
+
+    private var toggles: some View {
+        VStack(spacing: 0) {
+            toggleRow("Walk around", isOn: $settings.roams)
+            Divider().opacity(0.5)
+            toggleRow("Climb on windows", isOn: $settings.climbs)
+            Divider().opacity(0.5)
+            toggleRow("Open at login", isOn: $settings.launchAtLogin)
+        }
+        .padding(.horizontal, 12)
+        .frostedGlassCard()
+    }
+
+    private func toggleRow(_ title: String, isOn: Binding<Bool>) -> some View {
+        HStack {
+            Text(title).font(DK.body())
+            Spacer()
+            MinimalPillSwitch(isOn: isOn).accessibilityLabel(title).accessibilityValue(isOn.wrappedValue ? "On" : "Off")
+        }
+        .padding(.vertical, 9)
+    }
+
+    private var footer: some View {
+        HStack {
+            if settings.pets.count > 1 {
+                Button("Remove \(settings.selected.displayName)") { settings.remove(settings.selected) }
+                    .buttonStyle(.plain)
+                    .font(DK.caption())
+                    .foregroundStyle(Color.primary.opacity(0.7))
+            } else {
+                Text("Pet it, throw it, or type along")
+                    .font(DK.caption())
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button("Quit", action: onQuit)
+                .buttonStyle(.plain)
+                .font(DK.caption())
+                .foregroundStyle(Color.primary.opacity(0.7))
+        }
+        .frame(height: 14)
+    }
+}
+
+/// One pet in the header; a click selects it.
+private struct PetChip: View {
+    @ObservedObject var profile: PetProfile
+    @ObservedObject var settings: PetSettings
+
+    var body: some View {
+        let chosen = settings.selected.id == profile.id
+        Button { settings.selected = profile } label: {
+            PetFace(species: profile.species, coat: profile.coat, charm: profile.charm)
+                .frame(width: 34, height: 34)
+                .background(Circle().fill(Color.primary.opacity(chosen ? 0.13 : 0.05)))
+                .overlay(Circle().strokeBorder(Color.primary.opacity(chosen ? 0.55 : 0), lineWidth: 1.5))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(profile.displayName)
+        .accessibilityLabel(profile.displayName)
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+}
+
+/// The looks and the name of one pet.
+private struct ProfileEditor: View {
+    @ObservedObject var profile: PetProfile
+    @ObservedObject var settings: PetSettings
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            preview
+            animals
+            coats
+            charms
+        }
+    }
+
     private var preview: some View {
         VStack(spacing: 0) {
-            PetPreview(settings: settings)
+            PetPreview(profile: profile)
                 .frame(height: 142)
-                .accessibilityLabel("\(settings.displayName), a \(settings.coat.title.lowercased()) \(settings.species.title.lowercased())")
-            TextField("Mochi", text: $settings.name)
+                .accessibilityLabel("\(profile.displayName), a \(profile.coat.title.lowercased()) \(profile.species.title.lowercased())")
+            TextField("Name", text: $profile.name)
                 .textFieldStyle(.plain)
                 .font(.system(size: 14, weight: .semibold, design: .rounded))
                 .multilineTextAlignment(.center)
                 .accessibilityLabel("Name")
-                .onChange(of: settings.name) { _, new in
-                    if new.count > 20 { settings.name = String(new.prefix(20)) }
+                .onChange(of: profile.name) { _, new in
+                    if new.count > 20 { profile.name = String(new.prefix(20)) }
                 }
                 .padding(.bottom, 10)
         }
@@ -57,9 +148,9 @@ struct SettingsView: View {
     private var animals: some View {
         HStack(spacing: 8) {
             ForEach(Species.allCases, id: \.self) { species in
-                let chosen = settings.species == species
-                Button { settings.species = species } label: {
-                    PetFace(species: species, coat: settings.coat)
+                let chosen = profile.species == species
+                Button { profile.species = species } label: {
+                    PetFace(species: species, coat: profile.coat)
                         .frame(maxWidth: .infinity)
                         .frame(height: 60)
                         .background(
@@ -83,8 +174,8 @@ struct SettingsView: View {
     private var coats: some View {
         HStack(spacing: 0) {
             ForEach(Coat.allCases, id: \.self) { coat in
-                let chosen = settings.coat == coat
-                Button { settings.coat = coat } label: {
+                let chosen = profile.coat == coat
+                Button { profile.coat = coat } label: {
                     Circle()
                         .fill(Color(cgColor: Palette.of(coat).base))
                         .overlay(Circle().strokeBorder(Color(cgColor: Palette.of(coat).line).opacity(0.55), lineWidth: 1))
@@ -124,8 +215,8 @@ struct SettingsView: View {
     private var charms: some View {
         HStack(spacing: 2) {
             ForEach(Charm.allCases, id: \.self) { charm in
-                let chosen = settings.charm == charm
-                Button { settings.charm = charm } label: {
+                let chosen = profile.charm == charm
+                Button { profile.charm = charm } label: {
                     Text(charm.title)
                         .font(DK.caption(11))
                         .foregroundStyle(chosen ? Color(nsColor: .windowBackgroundColor) : Color.primary.opacity(0.7))
@@ -140,47 +231,5 @@ struct SettingsView: View {
         }
         .padding(2)
         .background(Capsule().fill(Color.primary.opacity(0.08)))
-    }
-
-    private var buttons: some View {
-        HStack(spacing: 8) {
-            Button("Give a Treat", action: onTreat).buttonStyle(GlassPillButtonStyle(prominent: true))
-            Button("Come Here", action: onCall).buttonStyle(GlassPillButtonStyle())
-        }
-    }
-
-    private var toggles: some View {
-        VStack(spacing: 0) {
-            toggleRow("Walk around", isOn: $settings.roams)
-            Divider().opacity(0.5)
-            toggleRow("Climb on windows", isOn: $settings.climbs)
-            Divider().opacity(0.5)
-            toggleRow("Open at login", isOn: $settings.launchAtLogin)
-        }
-        .padding(.horizontal, 12)
-        .frostedGlassCard()
-    }
-
-    private func toggleRow(_ title: String, isOn: Binding<Bool>) -> some View {
-        HStack {
-            Text(title).font(DK.body())
-            Spacer()
-            MinimalPillSwitch(isOn: isOn).accessibilityLabel(title).accessibilityValue(isOn.wrappedValue ? "On" : "Off")
-        }
-        .padding(.vertical, 9)
-    }
-
-    private var footer: some View {
-        HStack {
-            Text("Pet it, throw it, or type along")
-                .font(DK.caption())
-                .foregroundStyle(.secondary)
-            Spacer()
-            Button("Quit", action: onQuit)
-                .buttonStyle(.plain)
-                .font(DK.caption())
-                .foregroundStyle(Color.primary.opacity(0.7))
-        }
-        .frame(height: 14)
     }
 }

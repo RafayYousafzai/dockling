@@ -9,6 +9,7 @@ A small, soft desktop pet for the Mac. It lives on top of your Dock, climbs on y
 - **Types along.** When you type, it gets out a tiny keyboard and taps with you.
 - **Eats treats.** Every animal has its own favourite.
 - **Sleeps when you're away,** with a nightcap on.
+- **Has friends.** Keep up to three pets. They visit each other, say hello and nap side by side.
 - **Four animals, six colours, three sizes,** and a bow, flower or scarf. Give it any name.
 
 Click the cat in the menu bar, or right-click the pet, for treats and settings. It never makes a sound.

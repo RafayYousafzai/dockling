@@ -1,6 +1,16 @@
 import CoreGraphics
 import Foundation
 
+/// Another pet, as seen by this one.
+struct Friend: Equatable {
+    var position: CGPoint
+    var surface: Surface.ID?
+    /// Not busy, so it can be greeted.
+    var isFree = true
+    var isGreeting = false
+    var rank = 0
+}
+
 /// What the pet can sense. It knows how many keys were pressed, never which ones.
 struct Senses {
     var cursor = CGPoint(x: -10_000, y: -10_000)
@@ -10,12 +20,13 @@ struct Senses {
     var world = World()
     var roams = true
     var climbs = true
+    var friends: [Friend] = []
 }
 
 /// The pet itself: where it is, what it is doing and how it feels. No windows, sounds or clocks here,
 /// so every behaviour can be tested.
 struct Pet {
-    enum Trick: CaseIterable { case wave, stretch, twirl, wash, look, hop }
+    enum Trick: CaseIterable { case wave, stretch, twirl, wash, look, hop, hello }
     enum Activity: Equatable {
         case idle(until: CGFloat)
         case walk(to: CGFloat)
@@ -34,6 +45,8 @@ struct Pet {
 
     var species = Species.cat
     var scale: CGFloat = 1
+    /// When two pets are in each other's way, the one with the higher number steps aside.
+    var rank = 0
 
     private(set) var position: CGPoint
     private(set) var velocity = CGVector.zero
@@ -69,6 +82,7 @@ struct Pet {
     private var grip = CGPoint.zero
     private var dragVelocity = CGVector.zero
     private var bounces = 0
+    private var nextHello: CGFloat = 3
 
     private var stretch = Spring(stiffness: 330, damping: 13)
     private var lean = Spring(stiffness: 190, damping: 13)
@@ -93,11 +107,32 @@ struct Pet {
 
     var isAsleep: Bool { if case .sleep = activity { true } else { false } }
     var isHeld: Bool { activity == .held }
+    /// How the other pets see it.
+    var asFriend: Friend {
+        var me = Friend(position: position, surface: ground?.id, isFree: false, rank: rank)
+        switch activity {
+        case .idle: me.isFree = !isPetted && treat == nil
+        case .trick(let trick, _, _): me.isGreeting = trick == .hello
+        default: break
+        }
+        return me
+    }
+
     /// Nothing is moving fast, so fewer frames are enough.
     var isCalm: Bool {
         guard particles.isEmpty || isAsleep, treat == nil, !isPetted else { return false }
         switch activity {
         case .idle, .sleep: return abs(stretch.velocity) < 0.25 && abs(turn.velocity) < 0.25
+        default: return false
+        }
+    }
+
+    /// Fast movement needs every frame; a slow walk or a wave looks the same at half the rate.
+    var isFast: Bool {
+        if isPetted || treat != nil || abs(stretch.velocity) > 1.6 { return true }
+        switch activity {
+        case .air, .held, .crouch, .eat: return true
+        case .trick(let trick, _, _): return trick == .twirl || trick == .hop
         default: return false
         }
     }
@@ -401,7 +436,14 @@ struct Pet {
             keysInRow = 0
             activity = .typing
         } else if s.idle > Self.sleepAfter, canInterrupt, activity != .typing, treat == nil {
-            activity = .sleep(until: .infinity)
+            if s.roams, s.idle < Self.sleepAfter + 45, let friend = neighbour(s), abs(friend.position.x - position.x) > 92 * scale {
+                // Friends nap side by side.
+                activity = .walk(to: spot(beside: friend))
+            } else {
+                activity = .sleep(until: .infinity)
+            }
+        } else if case .idle = activity, treat == nil, let friend = neighbour(s) {
+            meet(friend)
         }
 
         switch activity {
@@ -494,9 +536,60 @@ struct Pet {
         activity = .trick(trick, start: time, until: time + duration)
     }
 
+    // MARK: - Friends
+
+    /// The closest pet on the same surface.
+    private func neighbour(_ s: Senses) -> Friend? {
+        guard let ground else { return nil }
+        return s.friends.filter { $0.surface == ground.id && ground.contains($0.position.x, slack: 10) }
+            .min { abs($0.position.x - position.x) < abs($1.position.x - position.x) }
+    }
+
+    private func spot(beside friend: Friend) -> CGFloat {
+        friend.position.x + (friend.position.x > position.x ? -80 : 80) * scale
+    }
+
+    private mutating func meet(_ friend: Friend) {
+        guard let ground else { return }
+        let distance = friend.position.x - position.x
+        let apart = abs(distance) / scale
+        if apart < 58 {
+            // Too close: one of them steps aside, or past the friend when there is no room.
+            if friend.isFree, rank < friend.rank { return }
+            let away: CGFloat = distance == 0 ? (dice.chance(0.5) ? 1 : -1) : (distance > 0 ? -1 : 1)
+            let x = position.x + away * (80 * scale - abs(distance))
+            activity = .walk(to: ground.contains(x, slack: -8) ? x : friend.position.x - away * 80 * scale)
+        } else if apart < 120 {
+            let answers = friend.isGreeting && time > nextHello - 25
+            guard answers || (friend.isFree && time > nextHello) else { return }
+            facing = distance > 0 ? 1 : -1
+            nextHello = time + dice.between(45, 100)
+            begin(.hello, for: 2)
+            burst(.heart, count: 2)
+        }
+    }
+
     /// Picks something to do next. It rests a lot, so it stays pleasant and not distracting.
     private mutating func decide(_ s: Senses) {
         guard let ground else { return }
+        // Now and then it visits a friend.
+        if s.roams, dice.chance(0.3) {
+            if let friend = neighbour(s) {
+                if abs(friend.position.x - position.x) > 130 * scale {
+                    activity = .walk(to: spot(beside: friend))
+                    return
+                }
+            } else if let away = s.friends.first(where: { $0.surface != nil }),
+                      let there = s.world.surfaces.first(where: { $0.id == away.surface && $0.contains(away.position.x, slack: 10) }),
+                      s.climbs || !there.isWindow, there.width > 180 * scale,
+                      s.world.screen(at: position) == s.world.screen(at: away.position) {
+                let x = min(max(spot(beside: away), there.minX + 20), there.maxX - 20)
+                let leap = Self.launch(from: position, to: CGPoint(x: x, y: there.y))
+                facing = leap.dx >= 0 ? 1 : -1
+                activity = .crouch(until: time + 0.42, launch: leap)
+                return
+            }
+        }
         let roll = dice.between(0, 1)
         if s.roams, roll < 0.42 {
             var x = position.x + (dice.chance(0.5) ? 1 : -1) * dice.between(70, 340)
@@ -516,6 +609,7 @@ struct Pet {
             case .wash: 2.2
             case .look: 2.4
             case .hop: 0.45
+            case .hello: 2
             }
             begin(trick, for: length)
         } else if roll < 0.93 {
@@ -741,6 +835,17 @@ struct Pet {
                 lookY.target = 0.2
                 tilt.target = -side * 0.16
                 earLift.target = 0.3
+            case .hello:
+                // Turns to the friend, waves and bounces.
+                turn.target = facing * 0.7
+                lookX.target = facing
+                lookY.target = 0
+                paws[facing > 0 ? 1 : 0].target = 0.75 + 0.25 * sin(time * 15)
+                tilt.target = -facing * 0.12
+                p.lift = abs(sin(t * .pi * 3)) * 5
+                p.eyes = .happy
+                p.mouth = .open
+                tail.target = sin(time * 11)
             case .hop:
                 p.lift = sin(min(1, t) * .pi) * 24
                 earLift.target = t < 0.5 ? -0.6 : 0.8

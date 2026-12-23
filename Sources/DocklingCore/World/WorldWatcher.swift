@@ -4,7 +4,18 @@ import AppKit
 /// windows are, but not what is in them.
 @MainActor
 enum WorldWatcher {
+    private static var last: (world: World, headroom: CGFloat, at: CFTimeInterval)?
+
     static func look(headroom: CGFloat) -> World {
+        // Several pets look at the same moment: one look is enough.
+        let now = CACurrentMediaTime()
+        if let last, last.headroom == headroom, now - last.at < 0.012 { return last.world }
+        let world = lookNow(headroom: headroom)
+        last = (world, headroom, now)
+        return world
+    }
+
+    private static func lookNow(headroom: CGFloat) -> World {
         let screens = NSScreen.screens.map { ScreenInfo(frame: $0.frame, visible: $0.visibleFrame) }
         guard let main = NSScreen.screens.first else { return World() }
         // The window list measures from the top of the main screen, AppKit from its bottom.

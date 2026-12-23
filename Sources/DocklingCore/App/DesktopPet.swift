@@ -55,8 +55,13 @@ final class SpriteView: NSView {
 @MainActor
 public final class DesktopPet: NSObject {
     let settings: PetSettings
+    let profile: PetProfile
     private(set) var pet: Pet
     var onMenu: ((NSEvent, NSView) -> Void)?
+    /// The other pets on the desktop right now.
+    var friends: () -> [Friend] = { [] }
+    /// Its place in the row when they all drop in together.
+    var slot = 0 { didSet { pet.rank = slot } }
 
     private let view = SpriteView()
     private let treatView = SpriteView()
@@ -73,11 +78,10 @@ public final class DesktopPet: NSObject {
     private var mouseDownAt: CGPoint?
     private var asleepOrLocked = Set<String>()
     private var subscriptions = Set<AnyCancellable>()
-    /// Only for measuring.
-    private(set) var ticks = 0
 
-    init(settings: PetSettings) {
+    init(settings: PetSettings, profile: PetProfile) {
         self.settings = settings
+        self.profile = profile
         pet = Pet(at: .zero)
         super.init()
         panel = OverlayPanel(size: CGSize(width: 100, height: 100), view: view)
@@ -89,7 +93,7 @@ public final class DesktopPet: NSObject {
         view.onUp = { [unowned self] in mouseUp() }
         view.onMenu = { [unowned self] in onMenu?($0, view) }
 
-        settings.$species.combineLatest(settings.$size).sink { [unowned self] in resize(species: $0, size: $1) }.store(in: &subscriptions)
+        profile.$species.combineLatest(settings.$size).sink { [unowned self] in resize(species: $0, size: $1) }.store(in: &subscriptions)
         settings.$isHidden.dropFirst().removeDuplicates().sink { [unowned self] hidden in
             if hidden { hide() } else { comeHere() }
         }.store(in: &subscriptions)
@@ -97,6 +101,26 @@ public final class DesktopPet: NSObject {
     }
 
     // MARK: - Actions
+
+    /// For a pet that was removed.
+    func leave() {
+        subscriptions.removeAll()
+        link?.invalidate()
+        link = nil
+        panel.orderOut(nil)
+        treatPanel.orderOut(nil)
+    }
+
+    /// Seen by the others only while it is on the desktop.
+    var asFriend: Friend? { link == nil ? nil : pet.asFriend }
+
+    func introduce() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { [weak self] in
+            guard let self else { return }
+            pet.greet()
+            say("Hi, I'm \(profile.displayName)!", for: 4)
+        }
+    }
 
     public func start() {
         keyCount = Self.keyPresses()
@@ -107,7 +131,7 @@ public final class DesktopPet: NSObject {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
                 guard let self else { return }
                 pet.greet()
-                say("Hi, I'm \(settings.displayName)!\nPet me, pick me up,\nor right-click me.", for: 9)
+                say("Hi, I'm \(profile.displayName)!\nPet me, pick me up,\nor right-click me.", for: 9)
             }
         }
     }
@@ -123,7 +147,8 @@ public final class DesktopPet: NSObject {
         guard let area else { return }
         refreshWorld()
         let margin = 80 * pet.scale
-        let x = min(max(x ?? area.midX + area.width * 0.18, area.minX + margin), area.maxX - margin)
+        let beside = CGFloat(slot) * 100 * pet.scale
+        let x = min(max((x ?? area.midX + area.width * 0.18) - beside, area.minX + margin), area.maxX - margin)
         pet.drop(from: CGPoint(x: x, y: min(area.maxY, area.minY + 620)))
         if settings.isHidden { settings.isHidden = false }
         panel.orderFrontRegardless()
@@ -244,7 +269,6 @@ public final class DesktopPet: NSObject {
     }
 
     @objc private func tick(_ link: CADisplayLink) {
-        ticks += 1
         let now = CACurrentMediaTime()
         let dt = lastTick == 0 ? 1.0 / 60 : now - lastTick
         lastTick = now
@@ -258,6 +282,7 @@ public final class DesktopPet: NSObject {
         var senses = Senses(cursor: cursor, newKeys: Int(min(presses &- keyCount, 20)), idle: Self.idleTime(), world: world)
         senses.roams = settings.roams && bubble == nil && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         senses.climbs = settings.climbs
+        senses.friends = friends()
         keyCount = presses
         pet.step(dt, senses)
 
@@ -275,11 +300,13 @@ public final class DesktopPet: NSObject {
         view.setNeedsDisplay(dirty.union(lastDirty))
         lastDirty = dirty
 
-        let near = hypot(cursor.x - pet.position.x, cursor.y - pet.position.y) < 170
-        if pet.isCalm, bubblePop < 0.01 || bubblePop > 0.99 {
-            setRate(near ? 60 : (pet.isAsleep ? 12 : 20))
-        } else {
+        let near = hypot(cursor.x - pet.position.x, cursor.y - pet.position.y) < 90 * pet.scale
+        if pet.isFast || (bubblePop > 0.01 && bubblePop < 0.99) {
             setRate(60)
+        } else if near || !pet.isCalm {
+            setRate(30)
+        } else {
+            setRate(pet.isAsleep ? 12 : 20)
         }
     }
 
@@ -311,7 +338,7 @@ public final class DesktopPet: NSObject {
 
     private func paintPet(_ ctx: CGContext) {
         let origin = panel.frame.origin
-        pet.draw(coat: settings.coat, charm: settings.charm, origin: origin, in: ctx)
+        pet.draw(coat: profile.coat, charm: profile.charm, origin: origin, in: ctx)
         if let bubble { lastText = bubble.text }
         guard bubblePop > 0.01 else { return }
         ctx.saveGState()
