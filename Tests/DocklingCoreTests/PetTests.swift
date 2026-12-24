@@ -117,6 +117,47 @@ struct Runner {
         #expect(r.pet.position.x > 860)
     }
 
+    /// Hard throws from everywhere in every direction: some part of the body must stay on a screen, and it must come down.
+    @Test(arguments: [PetSize.small, .medium, .large], [false, true]) func thrownHardItStaysOnTheScreens(size: PetSize, twoScreens: Bool) {
+        var world = testWorld()
+        if twoScreens {
+            // A lower and shorter screen beside the first one: there is nothing above or below it.
+            let second = ScreenInfo(frame: CGRect(x: 1440, y: 100, width: 1000, height: 600), visible: CGRect(x: 1440, y: 100, width: 1000, height: 600))
+            world = World.build(screens: [world.screens[0], second], dock: CGRect(x: 200, y: 0, width: 1040, height: 80), windows: [], headroom: 100)
+        }
+        for screen in world.screens {
+            for fx in [0.0, 0.03, 0.5, 0.97, 1.0] {
+                for fy in [0.2, 0.6, 1.0] {
+                    for angle in stride(from: 0.0, to: 360, by: 30) {
+                        let start = CGPoint(x: screen.frame.minX + fx * (screen.frame.width - 1), y: screen.frame.minY + fy * (screen.frame.height - 1))
+                        var r = Runner(world: world, at: start)
+                        r.pet.scale = size.scale
+                        r.senses.cursor = start
+                        r.pet.grab(at: start)
+                        r.run(0.3)
+                        for _ in 0..<5 {
+                            r.senses.cursor.x += cos(angle * .pi / 180) * 60
+                            r.senses.cursor.y += sin(angle * .pi / 180) * 60
+                            // The pointer itself cannot leave the screen.
+                            r.senses.cursor.x = min(max(r.senses.cursor.x, screen.frame.minX), screen.frame.maxX - 1)
+                            r.senses.cursor.y = min(max(r.senses.cursor.y, screen.frame.minY), screen.frame.maxY - 1)
+                            r.run(1.0 / 60)
+                        }
+                        r.pet.release()
+                        var lost = 0
+                        r.run(5) { r, _ in
+                            let s = r.pet.scale, p = r.pet.position
+                            let body = CGRect(x: p.x - 30 * s, y: p.y, width: 60 * s, height: 78 * s)
+                            if !world.screens.contains(where: { $0.frame.intersects(body) }) { lost += 1 }
+                        }
+                        #expect(lost == 0, "Left the screens from \(start) at \(angle) degrees")
+                        #expect(r.pet.ground != nil, "Never landed from \(start) at \(angle) degrees")
+                    }
+                }
+            }
+        }
+    }
+
     @Test func droppedBelowTheDockItStandsOnTop() {
         var r = Runner()
         r.pet.grab(at: CGPoint(x: 700, y: 60))

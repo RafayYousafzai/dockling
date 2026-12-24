@@ -151,8 +151,24 @@ public final class DesktopPet: NSObject {
         let x = min(max((x ?? area.midX + area.width * 0.18) - beside, area.minX + margin), area.maxX - margin)
         pet.drop(from: CGPoint(x: x, y: min(area.maxY, area.minY + 620)))
         if settings.isHidden { settings.isHidden = false }
+        // Move the window right away: while it is off the screens nothing runs that would move it.
+        place()
         panel.orderFrontRegardless()
         updateRunning()
+    }
+
+    /// Whether any part of the body is on a screen.
+    private var isOnAScreen: Bool {
+        let s = pet.scale, p = pet.position
+        let body = CGRect(x: p.x - 30 * s, y: p.y, width: 60 * s, height: 78 * s)
+        return NSScreen.screens.contains { $0.frame.intersects(body) }
+    }
+
+    /// macOS calls a window off the screens "not visible", which pauses the pet, and a paused pet cannot
+    /// come back by itself (its monitor was unplugged, for example). So it is dropped in again.
+    private func rescueIfLost() {
+        guard panel.isVisible, !settings.isHidden, !isOnAScreen else { return }
+        comeHere(at: NSScreen.main?.visibleFrame)
     }
 
     public func giveTreat() {
@@ -227,10 +243,14 @@ public final class DesktopPet: NSObject {
             MainActor.assumeIsolated {
                 guard let self, note.object as? NSWindow === self.panel else { return }
                 self.updateRunning()
+                self.rescueIfLost()
             }
         }.store(in: &subscriptions)
         NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification).sink { [weak self] _ in
-            MainActor.assumeIsolated { self?.refreshWorld() }
+            MainActor.assumeIsolated {
+                self?.refreshWorld()
+                self?.rescueIfLost()
+            }
         }.store(in: &subscriptions)
     }
 

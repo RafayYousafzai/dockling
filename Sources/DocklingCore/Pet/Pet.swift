@@ -343,17 +343,28 @@ struct Pet {
         position.x += velocity.dx * dt
         position.y += velocity.dy * dt
 
-        // Bounce off the outer edges of the screens.
+        // Bounce off the outer edges of the screens, the top one too: it must never fly out of sight.
         if let screen = world.screen(at: before) {
-            let half = 38 * scale
-            let left = world.screens.contains { abs($0.frame.maxX - screen.frame.minX) < 2 } ? -CGFloat.infinity : screen.frame.minX + half
-            let right = world.screens.contains { abs($0.frame.minX - screen.frame.maxX) < 2 } ? CGFloat.infinity : screen.frame.maxX - half
+            let f = screen.frame, half = 38 * scale, middle = before.y + 30 * scale
+            // An edge is open only where another screen really continues behind it.
+            let openLeft = world.screens.contains { abs($0.frame.maxX - f.minX) < 2 && $0.frame.minY <= middle && $0.frame.maxY >= middle }
+            let openRight = world.screens.contains { abs($0.frame.minX - f.maxX) < 2 && $0.frame.minY <= middle && $0.frame.maxY >= middle }
+            let openTop = world.screens.contains { abs($0.frame.minY - f.maxY) < 2 && $0.frame.minX <= position.x && $0.frame.maxX >= position.x }
+            let left = openLeft ? -CGFloat.infinity : f.minX + half
+            let right = openRight ? CGFloat.infinity : f.maxX - half
             if (position.x < left && velocity.dx < 0) || (position.x > right && velocity.dx > 0) {
                 position.x = min(max(position.x, left), right)
                 if abs(velocity.dx) > 200 {
                     lean.velocity += velocity.dx > 0 ? 6 : -6
                 }
                 velocity.dx *= -0.55
+            }
+            // The top of a small jump may brush the ceiling; a throw bumps its head and comes back down.
+            let ceiling = f.maxY - 78 * scale
+            if !openTop, position.y > ceiling, velocity.dy > 300 {
+                position.y = max(ceiling, before.y)
+                stretch.velocity -= 2 + min(5, velocity.dy / 300)
+                velocity.dy *= -0.3
             }
         }
 
