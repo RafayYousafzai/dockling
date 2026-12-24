@@ -91,6 +91,15 @@ public final class PetSettings: ObservableObject {
         for pet in pets { pet.onChange = { [weak self] in self?.save() } }
     }
 
+    /// macOS remembers where the app was when it was set to open at login. After it was moved to
+    /// Applications it signs up again, or the Mac would keep looking for the old copy.
+    func renewLoginItem(path: String = Bundle.main.bundlePath) {
+        guard launchAtLogin, path.hasPrefix("/Applications/"), defaults.string(forKey: "loginPath") != path else { return }
+        launchAtLogin = false
+        launchAtLogin = true
+        if launchAtLogin { defaults.set(path, forKey: "loginPath") }
+    }
+
     /// Adds an animal and a coat that are not there yet, so the new pet is easy to tell apart.
     func addPet() {
         guard pets.count < Self.mostPets else { return }

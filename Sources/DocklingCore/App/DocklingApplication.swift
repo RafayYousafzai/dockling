@@ -22,6 +22,7 @@ public final class DocklingApplication: NSObject, NSMenuDelegate {
         button?.target = self
         button?.action = #selector(statusClicked)
         button?.sendAction(on: [.leftMouseDown, .rightMouseDown])
+        settings.renewLoginItem()
         update(settings.pets)
         petsChanged = settings.$pets.dropFirst().sink { [unowned self] in update($0) }
     }
