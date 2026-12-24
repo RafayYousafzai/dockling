@@ -329,8 +329,9 @@ struct Runner {
 }
 
 @MainActor @Suite struct SettingsTests {
-    private func empty() -> UserDefaults {
-        let name = "dockling-tests-\(UUID().uuidString)"
+    /// One settings file per test, used again each time, so they do not pile up.
+    private func empty(_ test: String = #function) -> UserDefaults {
+        let name = "dockling-tests-\(test.prefix { $0 != "(" })"
         let d = UserDefaults(suiteName: name)!
         d.removePersistentDomain(forName: name)
         return d
