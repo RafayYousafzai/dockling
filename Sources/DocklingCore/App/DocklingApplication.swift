@@ -7,7 +7,8 @@ public final class DocklingApplication: NSObject, NSMenuDelegate {
     private let settings = PetSettings()
     private var desktop: [DesktopPet] = []
     private var petsChanged: AnyCancellable?
-    private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    private let menuBarIcon = MenuBarIcon(note: "A right-click on the pet works too.")
+    private var statusItem: NSStatusItem { menuBarIcon.statusItem }
     private var glass: GlassWindow<SettingsView>?
 
     public override init() {
@@ -24,6 +25,7 @@ public final class DocklingApplication: NSObject, NSMenuDelegate {
         button?.sendAction(on: [.leftMouseDown, .rightMouseDown])
         settings.renewLoginItem()
         update(settings.pets)
+        if menuBarIcon.shouldOpenAtLaunch { showSettings() }
         petsChanged = settings.$pets.dropFirst().sink { [unowned self] in update($0) }
     }
 
@@ -76,6 +78,7 @@ public final class DocklingApplication: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
         add("Settings…", "gearshape", #selector(showSettings))
         menu.addItem(.separator())
+        if pet == nil { menu.addItem(menuBarIcon.makeHideItem()) }
         let quit = menu.addItem(withTitle: "Quit Dockling", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
         quit.target = NSApp
         return menu
@@ -90,10 +93,10 @@ public final class DocklingApplication: NSObject, NSMenuDelegate {
         let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
             let head = CGMutablePath()
-            head.addEllipse(in: CGRect(x: 1.8, y: 2.2, width: 14.4, height: 11.6))
+            head.addEllipse(in: CGRect(x: 1.8, y: 2, width: 14.4, height: 11.8))
             let shape = head
-                .union(PetArt.roundedTriangle(CGPoint(x: 2.4, y: 8), CGPoint(x: 3.2, y: 17), CGPoint(x: 9, y: 12), radius: 1.3))
-                .union(PetArt.roundedTriangle(CGPoint(x: 9, y: 12), CGPoint(x: 14.8, y: 17), CGPoint(x: 15.6, y: 8), radius: 1.3))
+                .union(PetArt.roundedTriangle(CGPoint(x: 2.4, y: 8), CGPoint(x: 3.2, y: 17.4), CGPoint(x: 9, y: 12), radius: 1.3))
+                .union(PetArt.roundedTriangle(CGPoint(x: 9, y: 12), CGPoint(x: 14.8, y: 17.4), CGPoint(x: 15.6, y: 8), radius: 1.3))
             let eyes = CGMutablePath()
             eyes.addEllipse(in: CGRect(x: 4.9, y: 6.6, width: 2.3, height: 3))
             eyes.addEllipse(in: CGRect(x: 10.8, y: 6.6, width: 2.3, height: 3))
@@ -132,6 +135,7 @@ public final class DocklingApplication: NSObject, NSMenuDelegate {
     private func makeWindow() -> GlassWindow<SettingsView> {
         let glass = GlassWindow(rootView: SettingsView(
             settings: settings,
+            menuBarIcon: menuBarIcon,
             onTreat: { [weak self] in self?.desktop.forEach { $0.giveTreat() } },
             onCall: { [weak self] in self?.desktop.forEach { $0.comeHere() } },
             onClose: { [weak self] in self?.closeSettings() },

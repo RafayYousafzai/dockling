@@ -3,6 +3,7 @@ import SwiftUI
 /// The whole settings card: the pets, their looks and a few switches.
 struct SettingsView: View {
     @ObservedObject var settings: PetSettings
+    @ObservedObject var menuBarIcon: MenuBarIcon
     var onTreat: () -> Void
     var onCall: () -> Void
     var onClose: () -> Void
@@ -55,6 +56,8 @@ struct SettingsView: View {
             toggleRow("Climb on windows", isOn: $settings.climbs)
             Divider().opacity(0.5)
             toggleRow("Open at login", isOn: $settings.launchAtLogin)
+            Divider().opacity(0.5)
+            toggleRow("Show in menu bar", isOn: Binding(get: { menuBarIcon.isWanted }, set: { menuBarIcon.setWanted($0) }))
         }
         .padding(.horizontal, 12)
         .frostedGlassCard()

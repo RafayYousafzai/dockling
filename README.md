@@ -12,7 +12,7 @@ A small, soft desktop pet for the Mac. It lives on top of your Dock, climbs on y
 - **Has friends.** Keep up to three pets. They visit each other, say hello and nap side by side.
 - **Four animals, six colours, three sizes,** and a bow, flower or scarf. Give it any name.
 
-Click the cat in the menu bar, or right-click the pet, for treats and settings. It never makes a sound.
+Click the cat in the menu bar, or right-click the pet, for treats and settings. The cat can be hidden from the menu bar in the settings. It never makes a sound.
 
 ## Privacy
 
