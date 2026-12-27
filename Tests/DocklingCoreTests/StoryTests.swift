@@ -78,6 +78,28 @@ import Testing
         try film("sleeping", r, seconds: 8, frames: 16) { r, t in if t > 4 { r.senses.idle = 0 } }
     }
 
+    /// Claude's own strips: walking, typing, eating, sleeping and being carried.
+    @Test func claude() throws {
+        var walker = settled(.claude, seed: 5)
+        walker.pet.giveTreat(in: walker.senses.world)
+        try film("claude-treat", walker, seconds: 5.5, frames: 32)
+        var stroller = settled(.claude, seed: 4)
+        stroller.senses.roams = true
+        try film("claude-roams", stroller, seconds: 16, frames: 48)
+        try film("claude-typing", settled(.claude), seconds: 2, frames: 16) { r, t in
+            if Int(t * 60) % 8 == 0 { r.senses.newKeys = 1 }
+        }
+        var sleeper = settled(.claude)
+        sleeper.senses.idle = 200
+        sleeper.run(3)
+        try film("claude-sleep", sleeper, seconds: 8, frames: 16) { r, t in if t > 4 { r.senses.idle = 0 } }
+        var held = settled(.claude)
+        held.pet.grab(at: CGPoint(x: 700, y: 110))
+        try film("claude-held", held, seconds: 1.6, frames: 16) { r, t in
+            r.senses.cursor = CGPoint(x: 700 + sin(t * 9) * 120, y: 135)
+        }
+    }
+
     @Test func dragging() throws {
         var r = settled(.bunny)
         r.pet.grab(at: CGPoint(x: 700, y: 115))
@@ -108,8 +130,8 @@ import Testing
     }
 
     @Test func snacksAndBubble() throws {
-        let image = Sheet.image(columns: 5, cell: CGSize(width: 220, height: 110), count: 5, scale: 1.6) { i, ctx in
-            if i < 4 {
+        let image = Sheet.image(columns: 6, cell: CGSize(width: 220, height: 110), count: 6, scale: 1.6) { i, ctx in
+            if i < Species.allCases.count {
                 ctx.scaleBy(x: 2, y: 2)
                 ExtrasArt.drawTreat(Treat(position: .zero), for: Species.allCases[i], in: ctx)
             } else {

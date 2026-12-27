@@ -1,8 +1,8 @@
 import CoreGraphics
 
-/// Which animal the pet is.
+/// Which animal the pet is. Claude, the little one from Claude Code, is no animal but lives here too.
 public enum Species: String, CaseIterable, Sendable {
-    case cat, bunny, bear, duck
+    case cat, bunny, bear, duck, claude
 
     var title: String {
         switch self {
@@ -10,8 +10,12 @@ public enum Species: String, CaseIterable, Sendable {
         case .bunny: "Bunny"
         case .bear: "Bear"
         case .duck: "Duckling"
+        case .claude: "Claude"
         }
     }
+
+    /// Claude is always orange.
+    var hasCoats: Bool { self != .claude }
 }
 
 /// The pet's fur (or feather) colour.

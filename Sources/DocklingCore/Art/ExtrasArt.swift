@@ -116,6 +116,7 @@ enum ExtrasArt {
         case .bunny: drawCarrot(in: ctx)
         case .bear: drawStrawberry(in: ctx)
         case .duck: drawCookie(in: ctx)
+        case .claude: drawSpark(in: ctx)
         }
     }
 
@@ -188,6 +189,21 @@ enum ExtrasArt {
         ctx.setFillColor(CGColor.hex(0x6B3F1D))
         for p in [CGPoint(x: -5, y: 4), CGPoint(x: 4, y: 5), CGPoint(x: 0, y: -2), CGPoint(x: 6, y: -4), CGPoint(x: -6, y: -5)] {
             ctx.fillEllipse(in: CGRect(x: p.x - 1.9, y: p.y - 1.9, width: 3.8, height: 3.8))
+        }
+    }
+
+    /// Claude's star: soft rays of slightly different lengths.
+    private static func drawSpark(in ctx: CGContext) {
+        let lengths: [CGFloat] = [14, 11.5, 13.5, 12, 14, 11, 13, 12.5, 14, 11.5, 13]
+        for (color, width) in [(CGColor.hex(0x91442A), 6.6), (CGColor.hex(0xE8835F), 3.4)] as [(CGColor, CGFloat)] {
+            ctx.setStrokeColor(color)
+            ctx.setLineWidth(width)
+            for (i, length) in lengths.enumerated() {
+                let a = CGFloat(i) * .pi * 2 / CGFloat(lengths.count) + 0.1
+                ctx.move(to: .zero)
+                ctx.addLine(to: CGPoint(x: sin(a) * length, y: cos(a) * length))
+            }
+            ctx.strokePath()
         }
     }
 

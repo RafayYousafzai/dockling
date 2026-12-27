@@ -362,7 +362,7 @@ public final class DesktopPet: NSObject {
         if let bubble { lastText = bubble.text }
         guard bubblePop > 0.01 else { return }
         ctx.saveGState()
-        ctx.translateBy(x: pet.position.x - origin.x, y: pet.position.y - origin.y + (pet.species == .bunny ? 112 : 97) * pet.scale)
+        ctx.translateBy(x: pet.position.x - origin.x, y: pet.position.y - origin.y + (pet.species == .bunny ? 112 : (pet.species == .claude ? 72 : 97)) * pet.scale)
         ExtrasArt.drawBubble(lastText, pop: bubblePop, in: ctx)
         ctx.restoreGState()
     }

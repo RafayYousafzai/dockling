@@ -6,14 +6,14 @@ import Foundation
 /// The context's origin is the point the pet stands on, y points up.
 enum PetArt {
     static let height: CGFloat = 78
-    private static let lineWidth: CGFloat = 1.7
+    static let lineWidth: CGFloat = 1.7
     private static let neck = CGPoint(x: 0, y: 27)
-    private static let ink = CGColor.hex(0x3B2A30)
+    static let ink = CGColor.hex(0x3B2A30)
     private static let beak = CGColor.hex(0xFFA545)
     private static let beakLine = CGColor.hex(0xCF7A2A)
 
     static func draw(_ pose: Pose, species: Species, coat: Coat, charm: Charm = .none, in ctx: CGContext) {
-        let c = Palette.of(coat)
+        let c = Palette.of(species, coat)
         drawShadow(pose, in: ctx)
 
         ctx.saveGState()
@@ -28,6 +28,16 @@ enum PetArt {
         ctx.setLineCap(.round)
         let front = pose.spin > 0
 
+        if species == .claude {
+            drawClaude(pose, c, charm: charm, in: ctx, front: front)
+        } else {
+            drawAnimal(pose, species, c, charm: charm, in: ctx, front: front)
+        }
+        if pose.keyboard > 0.02 { drawKeyboard(pose, in: ctx) }
+        if front, pose.keyboard > 0.5 { drawTypingPaws(pose, species, c, in: ctx) }
+    }
+
+    private static func drawAnimal(_ pose: Pose, _ species: Species, _ c: Palette, charm: Charm, in ctx: CGContext, front: Bool) {
         // Body
         if front { drawTail(pose, species, c, in: ctx) }
         drawFeet(pose, species, c, in: ctx)
@@ -51,14 +61,11 @@ enum PetArt {
             if charm == .flower { drawFlower(pose, species, in: ctx) }
         }
         ctx.restoreGState()
-
-        if pose.keyboard > 0.02 { drawKeyboard(pose, in: ctx) }
-        if front, pose.keyboard > 0.5 { drawTypingPaws(pose, c, in: ctx) }
     }
 
     // MARK: - Body
 
-    private static func paint(_ path: CGPath, _ fill: CGColor, _ line: CGColor, in ctx: CGContext) {
+    static func paint(_ path: CGPath, _ fill: CGColor, _ line: CGColor, in ctx: CGContext) {
         ctx.addPath(path)
         ctx.setFillColor(fill)
         ctx.setStrokeColor(line)
@@ -66,7 +73,7 @@ enum PetArt {
         ctx.drawPath(using: .fillStroke)
     }
 
-    private static func oval(_ x: CGFloat, _ y: CGFloat, _ rx: CGFloat, _ ry: CGFloat) -> CGRect {
+    static func oval(_ x: CGFloat, _ y: CGFloat, _ rx: CGFloat, _ ry: CGFloat) -> CGRect {
         CGRect(x: x - rx, y: y - ry, width: rx * 2, height: ry * 2)
     }
 
@@ -170,6 +177,7 @@ enum PetArt {
         case .bunny, .bear:
             let r: CGFloat = species == .bunny ? 8 : 5.5
             paint(CGPath(ellipseIn: oval(side * (21 + pose.tail * 1.6), 11, r, r), transform: nil), species == .bunny ? c.belly : c.base, c.line, in: ctx)
+        case .claude: break
         case .duck:
             ctx.saveGState()
             ctx.translateBy(x: side * 17, y: 13)
@@ -251,6 +259,7 @@ enum PetArt {
                     ctx.setFillColor(c.inner)
                     ctx.fillEllipse(in: oval(at.x, at.y, 6, 6))
                 }
+            case .claude: break
             case .duck:
                 // A tuft of fluff instead of ears
                 let tip = CGPoint(x: shift - pose.earSwing * 22 + side * 6.5, y: 87 + pose.earLift * 6)
@@ -407,10 +416,14 @@ enum PetArt {
 
     // MARK: - Things to wear
 
-    private static func drawScarf(_ pose: Pose, in ctx: CGContext) {
+    /// `half` is half the width of the neck it goes around, `up` moves it higher.
+    static func drawScarf(_ pose: Pose, half: CGFloat = 21, up: CGFloat = 0, in ctx: CGContext) {
         let red = CGColor.hex(0xF2647C), dark = CGColor.hex(0xB23A54)
         ctx.saveGState()
-        ctx.translateBy(x: 9 + pose.turn * 3, y: 20)
+        defer { ctx.restoreGState() }
+        ctx.translateBy(x: 0, y: up)
+        ctx.saveGState()
+        ctx.translateBy(x: half - 12 + pose.turn * 3, y: 20)
         ctx.rotate(by: 0.16 - pose.earSwing * 0.8)
         paint(CGPath(roundedRect: CGRect(x: -5, y: -15, width: 10, height: 16), cornerWidth: 3.5, cornerHeight: 3.5, transform: nil), red, dark, in: ctx)
         ctx.setStrokeColor(CGColor.hex(0xFFD3DB))
@@ -419,7 +432,7 @@ enum PetArt {
         ctx.addLine(to: CGPoint(x: 3.4, y: -10.6))
         ctx.strokePath()
         ctx.restoreGState()
-        paint(CGPath(roundedRect: CGRect(x: -21, y: 14.5, width: 42, height: 11), cornerWidth: 5.2, cornerHeight: 5.2, transform: nil), red, dark, in: ctx)
+        paint(CGPath(roundedRect: CGRect(x: -half, y: 14.5, width: half * 2, height: 11), cornerWidth: 5.2, cornerHeight: 5.2, transform: nil), red, dark, in: ctx)
     }
 
     /// Where a bow or flower sits: beside the ear, or on top for the tuft.
@@ -427,11 +440,12 @@ enum PetArt {
         switch species {
         case .duck: CGPoint(x: 19 + pose.turn * 2, y: 71)
         case .bunny: CGPoint(x: 21 + pose.turn * 2, y: 69)
+        case .claude: CGPoint(x: 21 + pose.turn * 2, y: 60)
         default: CGPoint(x: 15 + pose.turn * 2, y: 74)
         }
     }
 
-    private static func drawBow(_ pose: Pose, _ species: Species, in ctx: CGContext) {
+    static func drawBow(_ pose: Pose, _ species: Species, in ctx: CGContext) {
         let pink = CGColor.hex(0xFF7F9F), dark = CGColor.hex(0xBE4568)
         let spot = charmSpot(pose, species)
         ctx.saveGState()
@@ -450,7 +464,7 @@ enum PetArt {
         ctx.restoreGState()
     }
 
-    private static func drawFlower(_ pose: Pose, _ species: Species, in ctx: CGContext) {
+    static func drawFlower(_ pose: Pose, _ species: Species, in ctx: CGContext) {
         let spot = charmSpot(pose, species)
         ctx.saveGState()
         ctx.translateBy(x: spot.x, y: spot.y)
@@ -467,9 +481,11 @@ enum PetArt {
 
     // MARK: - Props
 
-    private static func drawTypingPaws(_ pose: Pose, _ c: Palette, in ctx: CGContext) {
+    private static func drawTypingPaws(_ pose: Pose, _ species: Species, _ c: Palette, in ctx: CGContext) {
         for (side, key) in [(-1.0, pose.leftKey), (1.0, pose.rightKey)] as [(CGFloat, CGFloat)] {
-            paint(CGPath(ellipseIn: oval(side * 14, 16 - 5.5 * key, 6.2, 5.8), transform: nil), c.base, c.line, in: ctx)
+            let paw = oval(side * 14, 16 - 5.5 * key, 6.2, 5.8)
+            let shape = species == .claude ? CGPath(roundedRect: paw, cornerWidth: 2.2, cornerHeight: 2.2, transform: nil) : CGPath(ellipseIn: paw, transform: nil)
+            paint(shape, c.base, c.line, in: ctx)
         }
     }
 
@@ -497,9 +513,9 @@ enum PetArt {
         ctx.restoreGState()
     }
 
-    private static func drawNightcap(_ pose: Pose, in ctx: CGContext) {
+    static func drawNightcap(_ pose: Pose, top: CGFloat = height, in ctx: CGContext) {
         ctx.saveGState()
-        ctx.translateBy(x: 5 + pose.turn * 2, y: height - 9)
+        ctx.translateBy(x: 5 + pose.turn * 2, y: top - 9)
         ctx.scaleBy(x: pose.nightcap, y: pose.nightcap)
         ctx.rotate(by: -0.12)
         let line = CGColor.hex(0x3E4A86)

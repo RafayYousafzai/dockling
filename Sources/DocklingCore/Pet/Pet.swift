@@ -139,8 +139,10 @@ struct Pet {
 
     /// Whether a point is on the pet, for the mouse.
     func isTouched(by point: CGPoint) -> Bool {
-        let c = CGPoint(x: position.x, y: position.y + 42 * scale)
-        let dx = (point.x - c.x) / (43 * scale), dy = (point.y - c.y) / (46 * scale)
+        // Claude is lower and wider than the animals.
+        let (middle, wide, high): (CGFloat, CGFloat, CGFloat) = species == .claude ? (31, 48, 37) : (42, 43, 46)
+        let c = CGPoint(x: position.x, y: position.y + middle * scale)
+        let dx = (point.x - c.x) / (wide * scale), dy = (point.y - c.y) / (high * scale)
         return dx * dx + dy * dy <= 1
     }
 

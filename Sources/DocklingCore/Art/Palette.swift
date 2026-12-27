@@ -20,6 +20,9 @@ struct Palette {
     }
 
     static func of(_ coat: Coat) -> Palette { all[coat]! }
+    static func of(_ species: Species, _ coat: Coat) -> Palette { species.hasCoats ? of(coat) : claude }
+
+    nonisolated(unsafe) private static let claude = Palette(0xEF9A7B, 0xDE7D5C, 0xD16C49, line: 0x91442A, inner: 0xF0A88C, belly: 0xF3C3AF)
 
     nonisolated(unsafe) private static let all: [Coat: Palette] = [
         .milk: Palette(0xFFFFFF, 0xFFF8EE, 0xF2DFCB, line: 0xB69984, inner: 0xFFC2C6, belly: 0xFFFFFF),

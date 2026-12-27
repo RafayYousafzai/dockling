@@ -133,7 +133,9 @@ private struct ProfileEditor: View {
         VStack(spacing: 0) {
             PetPreview(profile: profile)
                 .frame(height: 142)
-                .accessibilityLabel("\(profile.displayName), a \(profile.coat.title.lowercased()) \(profile.species.title.lowercased())")
+                .accessibilityLabel(profile.species.hasCoats
+                    ? "\(profile.displayName), a \(profile.coat.title.lowercased()) \(profile.species.title.lowercased())"
+                    : "\(profile.displayName), \(profile.species.title)")
             TextField("Name", text: $profile.name)
                 .textFieldStyle(.plain)
                 .font(.system(size: 14, weight: .semibold, design: .rounded))
@@ -176,7 +178,8 @@ private struct ProfileEditor: View {
 
     private var coats: some View {
         HStack(spacing: 0) {
-            ForEach(Coat.allCases, id: \.self) { coat in
+            // One without coats keeps the row, so the card does not jump.
+            ForEach(profile.species.hasCoats ? Coat.allCases : [], id: \.self) { coat in
                 let chosen = profile.coat == coat
                 Button { profile.coat = coat } label: {
                     Circle()

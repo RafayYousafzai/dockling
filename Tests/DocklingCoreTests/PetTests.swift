@@ -60,7 +60,7 @@ struct Runner {
     @Test(arguments: [UInt64(1), 2, 3, 4, 5, 6]) func neverLeavesTheWorldInTwentyMinutes(seed: UInt64) {
         let window = CGRect(x: 300, y: 200, width: 700, height: 350)
         var r = Runner(seed: seed, world: testWorld(window: window))
-        r.pet.species = Species.allCases[Int(seed) % 4]
+        r.pet.species = Species.allCases[Int(seed) % Species.allCases.count]
         var stood = Set<Surface.ID>()
         var worst: CGFloat = 0
         r.run(1200, fps: 30) { r, _ in
@@ -240,6 +240,16 @@ struct Runner {
         #expect(r.seen.contains(.heart))
     }
 
+    /// Claude is lower and wider than the animals.
+    @Test func claudeIsTouchedWhereItIsDrawn() {
+        var pet = Pet(at: CGPoint(x: 100, y: 0), seed: 1)
+        #expect(pet.isTouched(by: CGPoint(x: 100, y: 80)))
+        pet.species = .claude
+        #expect(!pet.isTouched(by: CGPoint(x: 100, y: 80)))
+        #expect(pet.isTouched(by: CGPoint(x: 100, y: 55)))
+        #expect(pet.isTouched(by: CGPoint(x: 140, y: 32)))
+    }
+
     @Test func pokingTooMuchMakesItDizzy() {
         var r = Runner()
         r.senses.roams = false
@@ -348,6 +358,13 @@ struct Runner {
         let second = PetSettings(defaults: defaults)
         #expect(second.pets.map(\.saved) == first.pets.map(\.saved))
         #expect(second.pets[1].name == "Luna")
+    }
+
+    @Test func remembersClaude() {
+        let defaults = empty()
+        let first = PetSettings(defaults: defaults)
+        first.pets[0].species = .claude
+        #expect(PetSettings(defaults: defaults).pets[0].species == .claude)
     }
 
     @Test func keepsBetweenOneAndThreePets() {
