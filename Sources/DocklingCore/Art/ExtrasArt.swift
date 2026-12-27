@@ -42,7 +42,7 @@ enum ExtrasArt {
                 ctx.addLine(to: CGPoint(x: s / 2, y: -s / 2))
                 ctx.strokePath()
             }
-        case .sparkle:
+        case .sparkle, .spark:
             ctx.rotate(by: p.age * 3 + p.wobble)
             let r = s * (1 - t * 0.5) * grow
             let star = CGMutablePath()
@@ -56,6 +56,23 @@ enum ExtrasArt {
             ctx.setStrokeColor(CGColor.hex(0xFFFFFF, 0.9))
             ctx.setLineWidth(1)
             ctx.drawPath(using: .fillStroke)
+        case .code:
+            ctx.translateBy(x: sin(p.age * 3 + p.wobble) * 3, y: 0)
+            ctx.scaleBy(x: grow, y: grow)
+            let signs = [">_", "{ }", "</>", "( )", "=>", "#"]
+            let font = CTFontCreateUIFontForLanguage(.userFixedPitch, s, nil) ?? CTFontCreateWithName("Menlo-Bold" as CFString, s, nil)
+            // A pale edge first, so it can be read on any wallpaper.
+            for (color, stroke) in [(CGColor.hex(0xFFFFFF, 0.95), 28.0), (CGColor.hex(0xC4552F), -5.0)] as [(CGColor, Double)] {
+                let text = NSAttributedString(string: signs[Int(p.wobble * 10) % signs.count], attributes: [
+                    kCTFontAttributeName as NSAttributedString.Key: font,
+                    kCTForegroundColorAttributeName as NSAttributedString.Key: color,
+                    kCTStrokeColorAttributeName as NSAttributedString.Key: color,
+                    kCTStrokeWidthAttributeName as NSAttributedString.Key: stroke
+                ])
+                let line = CTLineCreateWithAttributedString(text)
+                ctx.textPosition = CGPoint(x: -CTLineGetTypographicBounds(line, nil, nil, nil) / 2, y: -s * 0.35)
+                CTLineDraw(line, ctx)
+            }
         case .crumb:
             ctx.setFillColor(CGColor.hex(0xE0A25A))
             ctx.fillEllipse(in: CGRect(x: -s, y: -s, width: s * 2, height: s * 2))

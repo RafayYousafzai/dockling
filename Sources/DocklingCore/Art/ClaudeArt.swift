@@ -62,7 +62,8 @@ extension PetArt {
     /// Raised arms slide up along its sides, like in the terminal.
     private static func arms(_ pose: Pose) -> [CGPath] {
         guard pose.keyboard < 0.5 else { return [] }
-        return [(-1.0, pose.leftPaw), (1.0, pose.rightPaw)].map { (side: CGFloat, raise: CGFloat) in
+        let sides: [(CGFloat, CGFloat)] = [(-1, pose.leftPaw), (1, pose.rightPaw)]
+        return sides.filter { $0.0 < 0 || pose.mouse < 0.5 }.map { (side: CGFloat, raise: CGFloat) in
             var place = CGAffineTransform(translationX: side * (half - 9), y: 32 + 13 * raise).rotated(by: side * raise * 0.35)
             let length = 19.5 + 2 * raise
             let arm = CGRect(x: side > 0 ? 0 : -length, y: -5.5, width: length, height: 11)
@@ -83,6 +84,7 @@ extension PetArt {
             drawClaudeEye(pose, at: CGPoint(x: center.x + side * 18.5 * near, y: center.y), side: side, in: ctx)
         }
         drawClaudeMouth(pose, at: CGPoint(x: center.x + pose.turn * 1.5, y: center.y - 8), in: ctx)
+        drawShades(pose, at: center, apart: 18.5 * near, lens: CGSize(width: 20, height: 13), corner: 2, in: ctx)
     }
 
     private static func drawClaudeEye(_ pose: Pose, at p: CGPoint, side: CGFloat, in ctx: CGContext) {
@@ -128,5 +130,37 @@ extension PetArt {
         ctx.setFillColor(CGColor.hex(0x6E2A22))
         ctx.addPath(CGPath(roundedRect: CGRect(x: p.x - size.width / 2, y: p.y - size.height, width: size.width, height: size.height), cornerWidth: r, cornerHeight: r, transform: nil))
         ctx.fillPath()
+    }
+
+    /// We see the back of the lid, with the star on it. It glows when the typing gets fast.
+    static func drawLaptop(_ pose: Pose, in ctx: CGContext) {
+        ctx.saveGState()
+        defer { ctx.restoreGState() }
+        ctx.translateBy(x: 0, y: -2)
+        ctx.scaleBy(x: pose.keyboard, y: pose.keyboard)
+        let line = CGColor.hex(0x5C5468)
+        paint(CGPath(roundedRect: CGRect(x: -20.5, y: 1, width: 41, height: 26), cornerWidth: 4, cornerHeight: 4, transform: nil), CGColor.hex(0xE9E5EE), line, in: ctx)
+        ctx.setFillColor(CGColor(gray: 1, alpha: 0.6))
+        ctx.addPath(CGPath(roundedRect: CGRect(x: -17, y: 22.4, width: 13, height: 2), cornerWidth: 1, cornerHeight: 1, transform: nil))
+        ctx.fillPath()
+        paint(CGPath(roundedRect: CGRect(x: -26, y: -1.4, width: 52, height: 4.6), cornerWidth: 2.2, cornerHeight: 2.2, transform: nil), CGColor.hex(0xCFC8D8), line, in: ctx)
+
+        let middle = CGPoint(x: 0, y: 14.4)
+        if pose.glow > 0.02 {
+            for (r, alpha) in [(11.0, 0.22), (8.6, 0.3)] as [(CGFloat, CGFloat)] {
+                ctx.setFillColor(rainbow(pose.hue, alpha * pose.glow))
+                ctx.fillEllipse(in: oval(middle.x, middle.y, r, r))
+            }
+        }
+        for color in [CGColor.hex(0xD97757), rainbow(pose.hue, pose.glow)] {
+            ctx.setStrokeColor(color)
+            ctx.setLineWidth(1.9)
+            for i in 0..<9 {
+                let a = CGFloat(i) * .pi * 2 / 9
+                ctx.move(to: middle)
+                ctx.addLine(to: CGPoint(x: middle.x + sin(a) * 6, y: middle.y + cos(a) * 6))
+            }
+            ctx.strokePath()
+        }
     }
 }

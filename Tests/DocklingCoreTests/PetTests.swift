@@ -34,6 +34,9 @@ struct Runner {
             if pet.isPetted != wasPetted { strokes.append(pet.isPetted) }
             for p in pet.particles where !seen.contains(p.kind) { seen.append(p.kind) }
             senses.newKeys = 0
+            senses.newClicks = 0
+            senses.newRightClicks = 0
+            senses.newScrolls = 0
             maxHeight = max(maxHeight, pet.position.y)
         }
     }
@@ -204,12 +207,136 @@ struct Runner {
         #expect(r.pet.pose.keyboard < 0.1)
     }
 
-    @Test func aFewKeysDoNotDisturbIt() {
+    @Test(arguments: Species.allCases) func everyKeyCounts(species: Species) {
         var r = Runner()
+        r.pet.species = species
+        r.senses.roams = false
         r.run(1)
-        r.senses.newKeys = 2
-        r.run(0.5)
+        r.senses.newKeys = 1
+        r.run(1.0 / 60)
+        #expect(r.pet.activity == .typing)
+        #expect(r.pet.pose.leftKey + r.pet.pose.rightKey > 0.5)
+        r.run(0.4)
+        #expect(r.pet.pose.keyboard > 0.8)
+        r.run(2.4)
         #expect(r.pet.activity != .typing)
+        #expect(r.pet.pose.keyboard < 0.1)
+    }
+
+    @Test func clicksAlong() {
+        var r = Runner()
+        r.senses.roams = false
+        r.run(1)
+        r.senses.newClicks = 1
+        r.run(1.0 / 60)
+        #expect(r.pet.activity == .clicking)
+        #expect(r.pet.pose.leftClick > 0.5)
+        #expect(r.pet.pose.rightClick < 0.01)
+        r.run(0.5)
+        #expect(r.pet.pose.mouse > 0.9)
+        r.senses.newRightClicks = 1
+        r.run(1.0 / 60)
+        #expect(r.pet.pose.rightClick > 0.5)
+        #expect(r.pet.pose.leftClick < 0.1)
+        r.run(2.6)
+        #expect(r.pet.activity != .clicking)
+        #expect(r.pet.pose.mouse < 0.1)
+    }
+
+    @Test func scrollingTurnsTheWheel() {
+        var r = Runner()
+        r.senses.roams = false
+        r.run(1)
+        let before = r.pet.pose.wheel
+        r.run(1) { r, _ in r.senses.newScrolls = 1 }
+        #expect(r.pet.activity == .clicking)
+        #expect(r.pet.pose.wheel > before + 1)
+        r.run(2)
+        let rest = r.pet.pose.wheel
+        r.run(1)
+        #expect(abs(r.pet.pose.wheel - rest) < 0.05)
+    }
+
+    @Test func aClickOnThePetIsNotCopied() {
+        var r = Runner()
+        r.senses.roams = false
+        r.run(1)
+        r.senses.cursor = CGPoint(x: r.pet.position.x, y: r.pet.position.y + 40)
+        r.senses.newClicks = 1
+        r.run(0.1)
+        #expect(r.pet.activity != .clicking)
+    }
+
+    @Test func changesBetweenKeyboardAndMouse() {
+        var r = Runner()
+        r.senses.roams = false
+        r.run(1)
+        r.senses.newClicks = 1
+        r.run(0.3)
+        r.senses.newKeys = 1
+        r.run(0.1)
+        #expect(r.pet.activity == .typing)
+        // A click in the middle of typing changes nothing; later it does.
+        r.senses.newClicks = 1
+        r.run(0.1)
+        #expect(r.pet.activity == .typing)
+        r.run(0.6)
+        r.senses.newClicks = 1
+        r.run(0.4)
+        #expect(r.pet.activity == .clicking)
+        #expect(r.pet.pose.keyboard < 0.3)
+    }
+
+    @Test func doesNotCopyWhileHeldOrEating() {
+        var r = Runner()
+        r.senses.roams = false
+        r.run(1)
+        r.pet.grab(at: CGPoint(x: 700, y: 120))
+        r.senses.newKeys = 1
+        r.senses.newClicks = 1
+        r.run(0.3)
+        #expect(r.pet.isHeld)
+        r.pet.release()
+        r.run(3)
+        r.pet.giveTreat(in: r.senses.world)
+        let eating = r.run(until: 10) { $0.activity == .eat }
+        #expect(eating)
+        r.senses.newKeys = 1
+        r.senses.newClicks = 1
+        r.run(0.1)
+        #expect(r.pet.activity == .eat)
+    }
+
+    @Test func fastTypingPutsOnTheSunglasses() {
+        func typed(everyFrames n: Int) -> Runner {
+            var r = Runner()
+            r.senses.roams = false
+            r.run(1)
+            r.run(4) { r, t in if Int((t * 60).rounded()) % n == 0 { r.senses.newKeys = 1 } }
+            return r
+        }
+        let slow = typed(everyFrames: 24)
+        #expect(slow.pet.activity == .typing)
+        #expect(slow.pet.pose.shades < 0.01)
+        #expect(!slow.seen.contains(.spark))
+        var fast = typed(everyFrames: 7)
+        #expect(fast.pet.pose.shades > 0.9)
+        #expect(fast.pet.pose.glow > 0.9)
+        #expect(fast.seen.contains(.spark))
+        fast.run(2.5) { r, t in if Int((t * 60).rounded()) % 24 == 0 { r.senses.newKeys = 1 } }
+        #expect(fast.pet.activity == .typing)
+        #expect(fast.pet.pose.shades < 0.1)
+    }
+
+    @Test func onlyClaudeTypesCode() {
+        for species in Species.allCases {
+            var r = Runner()
+            r.pet.species = species
+            r.senses.roams = false
+            r.run(1)
+            r.run(3) { r, t in if Int((t * 60).rounded()) % 12 == 0 { r.senses.newKeys = 1 } }
+            #expect(r.seen.contains(.code) == (species == .claude))
+        }
     }
 
     @Test func sleepsWhenAloneAndWakesUp() {

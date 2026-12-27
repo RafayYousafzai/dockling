@@ -11,10 +11,13 @@ struct Friend: Equatable {
     var rank = 0
 }
 
-/// What the pet can sense. It knows how many keys were pressed, never which ones.
+/// What the pet can sense. It knows how many keys and mouse buttons were pressed, never which keys or where.
 struct Senses {
     var cursor = CGPoint(x: -10_000, y: -10_000)
     var newKeys = 0
+    var newClicks = 0
+    var newRightClicks = 0
+    var newScrolls = 0
     /// Seconds since the person last touched the keyboard or mouse.
     var idle: TimeInterval = 0
     var world = World()
@@ -34,6 +37,7 @@ struct Pet {
         case air
         case held
         case typing
+        case clicking
         case sleep(until: CGFloat)
         case wake(until: CGFloat)
         case eat
@@ -69,6 +73,12 @@ struct Pet {
     private var lastReversal: CGFloat = -10
     private var typingHeat: CGFloat = 0
     private var lastKey: CGFloat = -10
+    private var lastClick: CGFloat = -10
+    /// Typing so fast that it wears its sunglasses.
+    private var isCool = false
+    private var clicks: [CGFloat] = [0, 0]
+    private var wheel: CGFloat = 0
+    private var wheelSpeed: CGFloat = 0
     private var keysInRow = 0
     private var leftTurn = false
     private var pokes = 0
@@ -94,6 +104,8 @@ struct Pet {
     private var lookY = Spring(stiffness: 180, damping: 24)
     private var hang = Spring(stiffness: 260, damping: 28)
     private var keyboard = Spring(stiffness: 260, damping: 17)
+    private var mouse = Spring(stiffness: 260, damping: 17)
+    private var shades = Spring(stiffness: 210, damping: 16)
     private var tilt = Spring(stiffness: 120, damping: 11)
     private var nod = Spring(stiffness: 240, damping: 14)
     private var nightcap = Spring(stiffness: 200, damping: 15)
@@ -265,25 +277,57 @@ struct Pet {
         }
 
         typingHeat = typingHeat * exp(-dt / 1.4) + CGFloat(s.newKeys)
-        if s.newKeys > 0 {
-            lastKey = time
-            if activity == .typing {
-                for _ in 0..<min(s.newKeys, 2) {
-                    leftTurn.toggle()
-                    keys[leftTurn ? 0 : 1] = 1
-                    stretch.velocity -= 0.75
-                    lean.velocity += leftTurn ? 0.3 : -0.3
-                    nod.velocity -= 22
-                    keysInRow += 1
-                    if keysInRow % 40 == 0 { burst(.note, count: 1) }
-                }
-            }
-        }
+        isCool = typingHeat > (isCool ? 6 : 8.5)
+        if s.newKeys > 0 { copyKeys(s.newKeys) }
+        // Clicks on the pet itself are pokes, not something to copy.
+        let clicked = s.newClicks + s.newRightClicks
+        if clicked + s.newScrolls > 0, !isTouched(by: s.cursor) { copyMouse(s) }
 
         if case .sleep(let until) = activity {
             let personBack = s.idle < 1.5 && until == .infinity
             if personBack || time > until || typingHeat > 5 { wakeUp() }
         }
+    }
+
+    /// Free to join in: standing, awake, not eating and not being stroked.
+    private var canCopy: Bool { onGround && canInterrupt && treat == nil && !isPetted }
+
+    private mutating func copyKeys(_ count: Int) {
+        lastKey = time
+        guard canCopy else { return }
+        if activity != .typing {
+            keysInRow = 0
+            activity = .typing
+        }
+        for _ in 0..<min(count, 2) {
+            leftTurn.toggle()
+            keys[leftTurn ? 0 : 1] = 1
+            stretch.velocity -= 0.75
+            lean.velocity += leftTurn ? 0.3 : -0.3
+            nod.velocity -= 22
+            keysInRow += 1
+            if species == .claude {
+                if keysInRow % 6 == 2 { burst(.code, count: 1) }
+            } else if keysInRow % 40 == 0 {
+                burst(.note, count: 1)
+            }
+            if typingHeat > 6.5, keysInRow % 2 == 0 { burst(.spark, count: 1) }
+        }
+    }
+
+    private mutating func copyMouse(_ s: Senses) {
+        // While someone types, a click in between does not swap the keyboard for the mouse.
+        guard canCopy, activity != .typing || time - lastKey > 0.6 else { return }
+        lastClick = time
+        activity = .clicking
+        if s.newClicks + s.newRightClicks > 0 {
+            if s.newClicks > 0 { clicks[0] = 1 }
+            if s.newRightClicks > 0 { clicks[1] = 1 }
+            stretch.velocity -= 1.5
+            nod.velocity -= 26
+            ears.velocity += dice.chance(0.5) ? 1.6 : -1.6
+        }
+        if s.newScrolls > 0 { wheelSpeed = min(wheelSpeed + CGFloat(s.newScrolls) * 1.4, 14) }
     }
 
     private mutating func move(_ dt: CGFloat, _ s: Senses) {
@@ -445,10 +489,7 @@ struct Pet {
             } else {
                 activity = .walk(to: treat.position.x - (distance > 0 ? 24 : -24) * scale)
             }
-        } else if typingHeat > 3.5, canInterrupt, activity != .typing, treat == nil {
-            keysInRow = 0
-            activity = .typing
-        } else if s.idle > Self.sleepAfter, canInterrupt, activity != .typing, treat == nil {
+        } else if s.idle > Self.sleepAfter, canInterrupt, activity != .typing, activity != .clicking, treat == nil {
             if s.roams, s.idle < Self.sleepAfter + 45, let friend = neighbour(s), abs(friend.position.x - position.x) > 92 * scale {
                 // Friends nap side by side.
                 activity = .walk(to: spot(beside: friend))
@@ -488,7 +529,7 @@ struct Pet {
             }
 
         case .typing:
-            if time - lastKey > 2.4 {
+            if time - lastKey > 2 {
                 if keysInRow >= 120 {
                     // A long bit of work deserves a little party.
                     joyUntil = time + 1.6
@@ -498,6 +539,10 @@ struct Pet {
                     activity = .idle(until: time + dice.between(1.5, 4))
                 }
             }
+
+        case .clicking:
+            // Back to its own life soon, or it would never go anywhere while someone works.
+            if time - lastClick > 2 { activity = .idle(until: time + dice.between(0.5, 1.5)) }
 
         case .sleep:
             if time > nextZ {
@@ -534,7 +579,7 @@ struct Pet {
 
     private var canInterrupt: Bool {
         switch activity {
-        case .idle, .walk, .typing: true
+        case .idle, .walk, .typing, .clicking: true
         case .trick(let trick, _, _): trick != .hop
         default: false
         }
@@ -697,6 +742,8 @@ struct Pet {
         ears.target = 0
         hang.target = 0
         keyboard.target = 0
+        mouse.target = 0
+        shades.target = 0
         nightcap.target = 0
         tilt.target = sin(time * 0.55) * 0.05
         nod.target = breathing * 0.5
@@ -787,8 +834,25 @@ struct Pet {
             lookX.target = sin(time * 1.3) * 0.5
             lookY.target = -0.9
             turn.target = 0
-            p.mouth = typingHeat > 11 ? .small : .smile
             earLift.target = 0.15
+            p.glow = min(1, max(0, (typingHeat - 2.5) / 5))
+            if isCool {
+                // Cool as can be: head up, bopping along.
+                shades.target = 1
+                lookY.target = 0
+                nod.target = -1.5 + sin(time * 13) * 1.6
+                tilt.target = sin(time * 6.5) * 0.09
+                tail.target = sin(time * 11)
+                p.mouth = .open
+            }
+
+        case .clicking:
+            mouse.target = 1
+            nod.target = -2
+            tilt.target = -0.07
+            lookX.target = 0.55
+            lookY.target = -0.85
+            turn.target = 0.15
 
         case .sleep:
             // Sits down, and the heavy head sinks onto the body.
@@ -900,7 +964,13 @@ struct Pet {
         let untilBlink = nextBlink - time
         if untilBlink < 0.15 { p.lid = abs(untilBlink - 0.075) / 0.075 }
 
-        for i in 0...1 { keys[i] *= exp(-dt / 0.075) }
+        for i in 0...1 {
+            keys[i] *= exp(-dt / 0.075)
+            clicks[i] *= exp(-dt / 0.17)
+        }
+        wheelSpeed *= exp(-dt / 0.25)
+        wheel += wheelSpeed * dt
+        mouse.step(dt); shades.step(dt)
         stretch.step(dt); lean.step(dt); turn.step(dt); ears.step(dt); earLift.step(dt); tail.step(dt)
         lookX.step(dt); lookY.step(dt); hang.step(dt); keyboard.step(dt); nightcap.step(dt)
         paws[0].step(dt); paws[1].step(dt); tilt.step(dt); nod.step(dt)
@@ -922,6 +992,12 @@ struct Pet {
         p.rightPaw = max(p.rightPaw, paws[1].value)
         p.leftKey = keys[0]
         p.rightKey = keys[1]
+        p.mouse = max(0, mouse.value)
+        p.leftClick = clicks[0]
+        p.rightClick = clicks[1]
+        p.wheel = wheel
+        p.shades = max(0, shades.value)
+        p.hue = (time * 0.45).truncatingRemainder(dividingBy: 1)
         pose = p
     }
 
@@ -960,6 +1036,20 @@ struct Pet {
                 new.position.x += dice.between(-30, 30) * scale
                 new.velocity = CGVector(dx: dice.between(-8, 8), dy: 34 * scale)
                 new.life = 1.4
+            case .spark:
+                // Flies up from the keys.
+                new.position = CGPoint(x: position.x + dice.between(-26, 26) * scale, y: position.y + 12 * scale)
+                new.velocity = CGVector(dx: dice.between(-75, 75) * scale, dy: dice.between(80, 150) * scale)
+                new.gravity = 260
+                new.life = dice.between(0.5, 0.8)
+                new.size = dice.between(5, 7.5) * scale
+            case .code:
+                // Rises beside the laptop, one side and then the other.
+                let side: CGFloat = keysInRow % 12 < 6 ? -1 : 1
+                new.position = CGPoint(x: position.x + side * dice.between(36, 48) * scale, y: position.y + 40 * scale)
+                new.velocity = CGVector(dx: side * 5 * scale, dy: 30 * scale)
+                new.life = 1.7
+                new.size = 13 * scale
             case .surprise:
                 new.velocity = CGVector(dx: 0, dy: 22 * scale)
                 new.position.y += 10 * scale

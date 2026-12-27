@@ -109,6 +109,16 @@ struct Pose: Equatable {
     var keyboard: CGFloat = 0
     var leftKey: CGFloat = 0
     var rightKey: CGFloat = 0
+    /// 0...1, the keys light up in colours when the typing gets fast. `hue` moves the colours along.
+    var glow: CGFloat = 0
+    var hue: CGFloat = 0
+    /// 0...1, the sunglasses for really fast typing.
+    var shades: CGFloat = 0
+    /// 0...1, the little mouse it clicks with, its two buttons and how far the wheel has turned.
+    var mouse: CGFloat = 0
+    var leftClick: CGFloat = 0
+    var rightClick: CGFloat = 0
+    var wheel: CGFloat = 0
     /// 0...1, the nightcap.
     var nightcap: CGFloat = 0
 }

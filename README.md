@@ -6,7 +6,7 @@ A small, soft desktop pet for the Mac. It lives on top of your Dock, climbs on y
 
 - **Walks along the Dock and jumps on windows.** Move a window and the pet rides along. Close it and the pet drops back down.
 - **Loves being touched.** Stroke it with the pointer, poke it, pick it up and throw it. It squashes, stretches and wobbles like a soft toy.
-- **Types along.** When you type, it gets out a tiny keyboard and taps with you.
+- **Copies you.** Every key you press is a tap on its tiny keyboard, every click a click on its tiny mouse. Type fast and the keys light up, sparks fly and the sunglasses come out.
 - **Eats treats.** Every animal has its own favourite.
 - **Sleeps when you're away,** with a nightcap on.
 - **Has friends.** Keep up to three pets. They visit each other, say hello and nap side by side.
@@ -16,7 +16,7 @@ Click the cat in the menu bar, or right-click the pet, for treats and settings. 
 
 ## Privacy
 
-Dockling needs no permissions and never goes online. It reads how many keys were pressed, never which ones, and where windows are, never what is in them.
+Dockling needs no permissions and never goes online. It reads how many keys and mouse buttons were pressed, never which keys or what was clicked, and where windows are, never what is in them.
 
 ## Build
 

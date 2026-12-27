@@ -50,6 +50,17 @@ final class SpriteView: NSView {
     override func rightMouseDown(with event: NSEvent) { onMenu?(event) }
 }
 
+/// How often keys and mouse buttons were pressed since the Mac started. Counts only: which keys, and
+/// what was clicked, is never known to the app. macOS asks for no permission for this.
+private struct InputCounts {
+    var keys: UInt32 = 0, clicks: UInt32 = 0, rightClicks: UInt32 = 0, scrolls: UInt32 = 0
+
+    static func now() -> InputCounts {
+        func count(_ type: CGEventType) -> UInt32 { CGEventSource.counterForEventType(.combinedSessionState, eventType: type) }
+        return InputCounts(keys: count(.keyDown), clicks: count(.leftMouseDown), rightClicks: count(.rightMouseDown), scrolls: count(.scrollWheel))
+    }
+}
+
 /// Puts the pet on the desktop: moves its little window, feeds it what is happening on the Mac and
 /// slows down or stops when nothing needs to move.
 @MainActor
@@ -71,7 +82,7 @@ public final class DesktopPet: NSObject {
     private var world = World()
     private var lastWorldLook: CFTimeInterval = 0
     private var lastTick: CFTimeInterval = 0
-    private var keyCount: UInt32 = 0
+    private var counted = InputCounts()
     private var fps: Float = 0
     private var bubble: (text: String, until: CFTimeInterval)?
     private var bubblePop: CGFloat = 0
@@ -123,7 +134,7 @@ public final class DesktopPet: NSObject {
     }
 
     public func start() {
-        keyCount = Self.keyPresses()
+        counted = .now()
         refreshWorld()
         comeHere(at: NSScreen.main?.visibleFrame)
         if !settings.saidHello {
@@ -263,7 +274,7 @@ public final class DesktopPet: NSObject {
             link = new
             fps = 0
             lastTick = 0
-            keyCount = Self.keyPresses()
+            counted = .now()
             setRate(60)
         } else if !shouldRun, let link {
             link.invalidate()
@@ -282,8 +293,6 @@ public final class DesktopPet: NSObject {
         lastWorldLook = CACurrentMediaTime()
     }
 
-    /// Key presses since the Mac started. A count only: which keys is never known to the app.
-    private static func keyPresses() -> UInt32 { CGEventSource.counterForEventType(.combinedSessionState, eventType: .keyDown) }
     private static func idleTime() -> TimeInterval {
         CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
     }
@@ -298,12 +307,16 @@ public final class DesktopPet: NSObject {
         if riding || now - lastWorldLook > (pet.ground?.isWindow == true ? 0.25 : 1) { refreshWorld() }
 
         let cursor = NSEvent.mouseLocation
-        let presses = Self.keyPresses()
-        var senses = Senses(cursor: cursor, newKeys: Int(min(presses &- keyCount, 20)), idle: Self.idleTime(), world: world)
+        let counts = InputCounts.now()
+        var senses = Senses(cursor: cursor, idle: Self.idleTime(), world: world)
+        senses.newKeys = Int(min(counts.keys &- counted.keys, 20))
+        senses.newClicks = Int(min(counts.clicks &- counted.clicks, 20))
+        senses.newRightClicks = Int(min(counts.rightClicks &- counted.rightClicks, 20))
+        senses.newScrolls = Int(min(counts.scrolls &- counted.scrolls, 20))
+        counted = counts
         senses.roams = settings.roams && bubble == nil && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         senses.climbs = settings.climbs
         senses.friends = friends()
-        keyCount = presses
         pet.step(dt, senses)
 
         if let current = bubble, now > current.until { bubble = nil }

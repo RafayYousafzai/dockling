@@ -2,7 +2,7 @@ import CoreGraphics
 
 /// Hearts, dust, z's and crumbs. Positions are screen coordinates.
 struct Particle: Equatable {
-    enum Kind: Equatable { case heart, dust, zzz, sparkle, crumb, note, surprise }
+    enum Kind: Equatable { case heart, dust, zzz, sparkle, crumb, note, surprise, spark, code }
     var kind: Kind
     var position: CGPoint
     var velocity: CGVector

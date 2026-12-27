@@ -71,6 +71,20 @@ import Testing
         }
     }
 
+    @Test(arguments: Species.allCases) func copying(species: Species) throws {
+        let coat = Coat.allCases[Species.allCases.firstIndex(of: species)! + 1]
+        // Slow, then faster and faster.
+        try film("copy-keys-\(species)", settled(species), seconds: 5, frames: 24, coat: coat) { r, t in
+            if Int((t * 60).rounded()) % (t < 1 ? 20 : (t < 2.2 ? 11 : 6)) == 0, t < 4.5 { r.senses.newKeys = 1 }
+        }
+        try film("copy-mouse-\(species)", settled(species), seconds: 3.4, frames: 16, coat: coat) { r, t in
+            let frame = Int((t * 60).rounded())
+            if frame == 6 || frame == 38 { r.senses.newClicks = 1 }
+            if frame == 62 { r.senses.newRightClicks = 1 }
+            if t > 1.3, t < 1.8 { r.senses.newScrolls = 1 }
+        }
+    }
+
     @Test func sleeping() throws {
         var r = settled(.cat)
         r.senses.idle = 200

@@ -33,8 +33,14 @@ enum PetArt {
         } else {
             drawAnimal(pose, species, c, charm: charm, in: ctx, front: front)
         }
-        if pose.keyboard > 0.02 { drawKeyboard(pose, in: ctx) }
-        if front, pose.keyboard > 0.5 { drawTypingPaws(pose, species, c, in: ctx) }
+        if species == .claude {
+            if front, pose.keyboard > 0.5 { drawTypingPaws(pose, species, c, in: ctx) }
+            if pose.keyboard > 0.02 { drawLaptop(pose, in: ctx) }
+        } else {
+            if pose.keyboard > 0.02 { drawKeyboard(pose, in: ctx) }
+            if front, pose.keyboard > 0.5 { drawTypingPaws(pose, species, c, in: ctx) }
+        }
+        if pose.mouse > 0.02 { drawMouse(pose, species, c, in: ctx) }
     }
 
     private static func drawAnimal(_ pose: Pose, _ species: Species, _ c: Palette, charm: Charm, in ctx: CGContext, front: Bool) {
@@ -148,7 +154,8 @@ enum PetArt {
     private static func drawArms(_ pose: Pose, _ species: Species, _ c: Palette, in ctx: CGContext, raised: Bool) {
         guard pose.keyboard < 0.5 else { return }
         let rx: CGFloat = species == .duck ? 6.2 : 5, ry: CGFloat = species == .duck ? 10 : 8.6
-        for (side, raise) in [(-1.0, pose.leftPaw), (1.0, pose.rightPaw)] as [(CGFloat, CGFloat)] where (raise > 0.25) == raised {
+        for (side, raise) in [(-1.0, pose.leftPaw), (1.0, pose.rightPaw)] as [(CGFloat, CGFloat)]
+        where (raise > 0.25) == raised && !(side > 0 && pose.mouse > 0.5) {
             ctx.saveGState()
             ctx.translateBy(x: side * (18.5 + 8 * raise), y: 25 + 2 * raise)
             ctx.rotate(by: side * (0.38 + raise * 1.75))
@@ -307,6 +314,7 @@ enum PetArt {
         } else {
             drawMuzzle(pose, species, at: CGPoint(x: center.x + pose.turn * 1.5, y: center.y - 2.4), in: ctx)
         }
+        drawShades(pose, at: CGPoint(x: center.x, y: center.y + 3.5), apart: 17 * near, lens: CGSize(width: 23, height: 15), corner: 6, in: ctx)
     }
 
     private static func drawEye(_ pose: Pose, at point: CGPoint, side: CGFloat, in ctx: CGContext) {
@@ -483,7 +491,8 @@ enum PetArt {
 
     private static func drawTypingPaws(_ pose: Pose, _ species: Species, _ c: Palette, in ctx: CGContext) {
         for (side, key) in [(-1.0, pose.leftKey), (1.0, pose.rightKey)] as [(CGFloat, CGFloat)] {
-            let paw = oval(side * 14, 16 - 5.5 * key, 6.2, 5.8)
+            // Claude's hands show at both sides of the laptop.
+            let paw = species == .claude ? oval(side * 29, 10 - 5 * key, 6, 5.4) : oval(side * 14, 16 - 5.5 * key, 6.2, 5.8)
             let shape = species == .claude ? CGPath(roundedRect: paw, cornerWidth: 2.2, cornerHeight: 2.2, transform: nil) : CGPath(ellipseIn: paw, transform: nil)
             paint(shape, c.base, c.line, in: ctx)
         }
@@ -505,12 +514,122 @@ enum PetArt {
                 let x = -27 + CGFloat(column) * 6.1, y = 1.8 + CGFloat(row) * 4.6
                 let pressed = column < 4 ? pose.leftKey : (column > 4 ? pose.rightKey : 0)
                 let glow = (column + row) % 2 == 0 ? pressed : 0
+                let key = CGPath(roundedRect: CGRect(x: x, y: y, width: 4.8, height: 3.4), cornerWidth: 1.2, cornerHeight: 1.2, transform: nil)
                 ctx.setFillColor(glow > 0.3 ? CGColor.hex(0xFF9CB4) : CGColor.hex(0xCFC8D8))
-                ctx.addPath(CGPath(roundedRect: CGRect(x: x, y: y, width: 4.8, height: 3.4), cornerWidth: 1.2, cornerHeight: 1.2, transform: nil))
+                ctx.addPath(key)
                 ctx.fillPath()
+                if pose.glow > 0.02 {
+                    ctx.setFillColor(rainbow(CGFloat(column) / 11 + CGFloat(row) * 0.06 + pose.hue, pose.glow))
+                    ctx.addPath(key)
+                    ctx.fillPath()
+                }
             }
         }
         ctx.restoreGState()
+    }
+
+    /// A bright colour from around the colour wheel.
+    static func rainbow(_ turn: CGFloat, _ alpha: CGFloat) -> CGColor {
+        func part(_ shift: CGFloat) -> CGFloat { 0.68 + 0.32 * cos((turn + shift) * 2 * .pi) }
+        return CGColor(srgbRed: part(0), green: part(-1.0 / 3), blue: part(1.0 / 3), alpha: alpha)
+    }
+
+    /// Slides down over the eyes. `apart` is how far each lens is from the middle.
+    static func drawShades(_ pose: Pose, at p: CGPoint, apart: CGFloat, lens: CGSize, corner: CGFloat, in ctx: CGContext) {
+        guard pose.shades > 0.02 else { return }
+        ctx.saveGState()
+        defer { ctx.restoreGState() }
+        ctx.setAlpha(min(1, pose.shades * 1.6))
+        ctx.translateBy(x: p.x, y: p.y + (1 - pose.shades) * 26)
+        let dark = CGColor.hex(0x1E1B26)
+        ctx.setStrokeColor(dark)
+        ctx.setLineWidth(3)
+        ctx.move(to: CGPoint(x: -apart, y: lens.height * 0.26))
+        ctx.addLine(to: CGPoint(x: apart, y: lens.height * 0.26))
+        ctx.strokePath()
+        for side in [-1.0, 1.0] as [CGFloat] {
+            let glass = CGRect(x: side * apart - lens.width / 2, y: -lens.height / 2, width: lens.width, height: lens.height)
+            let shape = CGPath(roundedRect: glass, cornerWidth: corner, cornerHeight: corner, transform: nil)
+            ctx.addPath(shape)
+            ctx.setFillColor(dark)
+            ctx.fillPath()
+            // The coloured keys shine back in the glass.
+            ctx.saveGState()
+            ctx.addPath(shape)
+            ctx.clip()
+            ctx.setFillColor(rainbow(pose.hue + side * 0.12, 0.38))
+            ctx.fill(CGRect(x: glass.minX, y: glass.minY, width: glass.width, height: glass.height * 0.3))
+            ctx.setStrokeColor(CGColor(gray: 1, alpha: 0.75))
+            ctx.setLineWidth(2.2)
+            ctx.move(to: CGPoint(x: glass.minX + 4.5, y: glass.midY + 0.5))
+            ctx.addLine(to: CGPoint(x: glass.minX + 9, y: glass.maxY - 2.5))
+            ctx.strokePath()
+            ctx.restoreGState()
+        }
+    }
+
+    /// The mouse lies in front of the pet with its buttons towards us; the paw rests on its back.
+    private static func drawMouse(_ pose: Pose, _ species: Species, _ c: Palette, in ctx: CGContext) {
+        ctx.saveGState()
+        defer { ctx.restoreGState() }
+        ctx.translateBy(x: 17, y: -3)
+        ctx.scaleBy(x: pose.mouse, y: pose.mouse)
+        let line = CGColor.hex(0x6D6478)
+        let body = CGPath(roundedRect: CGRect(x: -9.5, y: 0, width: 19, height: 24), cornerWidth: 8.5, cornerHeight: 9.5, transform: nil)
+        ctx.addPath(body)
+        ctx.setFillColor(CGColor.hex(0xF4F1F6))
+        ctx.fillPath()
+        ctx.saveGState()
+        ctx.addPath(body)
+        ctx.clip()
+        for (x, press) in [(-9.5, pose.leftClick), (0, pose.rightClick)] as [(CGFloat, CGFloat)] where press > 0.04 {
+            ctx.setFillColor(CGColor.hex(0xFF8FAB, min(1, press * 1.5)))
+            ctx.fill(CGRect(x: x, y: 0, width: 9.5, height: 11.5))
+        }
+        ctx.setStrokeColor(line.copy(alpha: 0.6)!)
+        ctx.setLineWidth(1.2)
+        ctx.move(to: CGPoint(x: -10, y: 11.5))
+        ctx.addLine(to: CGPoint(x: 10, y: 11.5))
+        ctx.move(to: CGPoint(x: 0, y: 0))
+        ctx.addLine(to: CGPoint(x: 0, y: 11.5))
+        ctx.strokePath()
+        ctx.restoreGState()
+        ctx.addPath(body)
+        ctx.setStrokeColor(line)
+        ctx.setLineWidth(lineWidth)
+        ctx.strokePath()
+
+        // The wheel, with a notch that runs along while scrolling
+        let wheel = CGPath(roundedRect: CGRect(x: -2, y: 3.4, width: 4, height: 6.6), cornerWidth: 2, cornerHeight: 2, transform: nil)
+        ctx.saveGState()
+        ctx.addPath(wheel)
+        ctx.clip()
+        ctx.setFillColor(line)
+        ctx.fill(CGRect(x: -3, y: 3, width: 6, height: 8))
+        ctx.setFillColor(CGColor.hex(0xFFC3D2))
+        for i in -1...2 {
+            let y = 3.4 + (CGFloat(i) + 1 - pose.wheel.truncatingRemainder(dividingBy: 1)) * 3.3
+            ctx.fill(CGRect(x: -2, y: y, width: 4, height: 1.3))
+        }
+        ctx.restoreGState()
+
+        // Little lines jump off the button that was clicked
+        for (side, press) in [(-1.0, pose.leftClick), (1.0, pose.rightClick)] as [(CGFloat, CGFloat)] where press > 0.06 {
+            ctx.setLineWidth(2)
+            ctx.setStrokeColor(CGColor.hex(0xFF7F9F, min(1, press * 1.6)))
+            let out = (1 - press) * 5
+            for angle in [-0.55, 0.05, 0.65] as [CGFloat] {
+                let d = CGVector(dx: cos(angle) * side, dy: sin(angle))
+                ctx.move(to: CGPoint(x: side * 8 + d.dx * (4 + out), y: 6 + d.dy * (4 + out)))
+                ctx.addLine(to: CGPoint(x: side * 8 + d.dx * (8 + out), y: 6 + d.dy * (8 + out)))
+            }
+            ctx.strokePath()
+        }
+
+        let press = max(pose.leftClick, pose.rightClick)
+        let paw = oval(0, 20 - 2.6 * press, 6.4, 5.8)
+        let shape = species == .claude ? CGPath(roundedRect: paw, cornerWidth: 2.2, cornerHeight: 2.2, transform: nil) : CGPath(ellipseIn: paw, transform: nil)
+        paint(shape, c.base, c.line, in: ctx)
     }
 
     static func drawNightcap(_ pose: Pose, top: CGFloat = height, in ctx: CGContext) {
