@@ -14,6 +14,8 @@ A small, soft desktop pet for the Mac. It lives on top of your Dock, climbs on y
 
 Click the cat in the menu bar, or right-click the pet, for treats and settings. The cat can be hidden from the menu bar in the settings. It never makes a sound.
 
+The little orange Claude is an unofficial fan drawing. Claude belongs to Anthropic; Dockling is not affiliated with or endorsed by Anthropic.
+
 ## Privacy
 
 Dockling needs no permissions and never goes online. It reads how many keys and mouse buttons were pressed, never which keys or what was clicked, and where windows are, never what is in them.
